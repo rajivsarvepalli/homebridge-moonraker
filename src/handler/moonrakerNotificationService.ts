@@ -83,7 +83,8 @@ export class MoonrakerNotificationService extends MoonrakerPluginService {
     this.context.log.debug('Handle state update event: %O', event);
 
     const printState = getPrinterObjectStatus(event)?.print_stats?.state;
-    const canceled = printState === 'canceled';
+    // Klipper reports "cancelled" (double l); older payloads used "canceled".
+    const canceled = printState === 'cancelled' || printState === 'canceled';
     const error = printState === 'error';
 
     if (canceled === this.state.canceled && error === this.state.error) {
