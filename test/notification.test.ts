@@ -67,14 +67,14 @@ describe('MoonrakerNotificationService', () => {
     );
   });
 
-  it('marks the cancel sensor when a print is canceled and notifies the camera', () => {
+  it('marks the cancel sensor when a print is cancelled and notifies the camera', () => {
     const { context, services, printerObjectListener } = createTestContext();
     const requestSpy = jest.spyOn(axios, 'request').mockResolvedValue({ data: {} });
     new MoonrakerNotificationService('Notifications', context);
 
     printerObjectListener()({
       eventTime: 1,
-      objectNotification: { print_stats: { state: 'canceled' } },
+      objectNotification: { print_stats: { state: 'cancelled' } },
     });
 
     expect(characteristicValue(services[0], Characteristic.ContactSensorState))
@@ -87,16 +87,30 @@ describe('MoonrakerNotificationService', () => {
     });
   });
 
-  it('never notifies the camera twice for the same canceled state', () => {
+  it('never notifies the camera twice for the same cancelled state', () => {
     const { context, printerObjectListener } = createTestContext();
     const requestSpy = jest.spyOn(axios, 'request').mockResolvedValue({ data: {} });
     new MoonrakerNotificationService('Notifications', context);
     const listener = printerObjectListener();
 
-    listener({ eventTime: 1, objectNotification: { print_stats: { state: 'canceled' } } });
-    listener({ eventTime: 2, objectNotification: { print_stats: { state: 'canceled' } } });
+    listener({ eventTime: 1, objectNotification: { print_stats: { state: 'cancelled' } } });
+    listener({ eventTime: 2, objectNotification: { print_stats: { state: 'cancelled' } } });
 
     expect(requestSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('also handles the legacy canceled spelling', () => {
+    const { context, services, printerObjectListener } = createTestContext();
+    jest.spyOn(axios, 'request').mockResolvedValue({ data: {} });
+    new MoonrakerNotificationService('Notifications', context);
+
+    printerObjectListener()({
+      eventTime: 1,
+      objectNotification: { print_stats: { state: 'canceled' } },
+    });
+
+    expect(characteristicValue(services[0], Characteristic.ContactSensorState))
+      .toBe(Characteristic.ContactSensorState.CONTACT_DETECTED);
   });
 
   it('marks the error sensor when a print errors and notifies the camera', () => {
@@ -137,7 +151,7 @@ describe('MoonrakerNotificationService', () => {
     new MoonrakerNotificationService('Notifications', context);
     const listener = printerObjectListener();
 
-    listener({ eventTime: 1, objectNotification: { print_stats: { state: 'canceled' } } });
+    listener({ eventTime: 1, objectNotification: { print_stats: { state: 'cancelled' } } });
     listener({ eventTime: 2, objectNotification: { print_stats: { state: 'printing' } } });
 
     expect(characteristicValue(services[0], Characteristic.ContactSensorState))
