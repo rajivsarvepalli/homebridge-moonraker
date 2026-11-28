@@ -69,6 +69,16 @@ describe('HomebridgeMoonrakerConfigSchema', () => {
     expect(config.printers[0].maxBedHeaterTemp).toBe(120);
   });
 
+  it('rejects the removed Camera feature', () => {
+    expect(() => HomebridgeMoonrakerConfigSchema.parse({
+      features: ['Camera(s)'],
+      printers: [{
+        moonrakerUrl: 'http://printer.local',
+        name: 'Test Printer',
+      }],
+    })).toThrow(/Invalid option/);
+  });
+
   it('requires at least one feature', () => {
     expect(() => HomebridgeMoonrakerConfigSchema.parse({
       features: [],

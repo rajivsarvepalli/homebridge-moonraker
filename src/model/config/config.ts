@@ -2,7 +2,6 @@ import { PrinterObjectSchema } from './printerConfig';
 import { z } from 'zod';
 
 export enum Feature {
-  Camera = 'Camera(s)',
   BedThermostat = 'Bed Thermostat',
   ExtruderThermostat = 'Extruder Thermostat',
   PrintProgress = 'Print Progress',
