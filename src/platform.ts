@@ -20,6 +20,7 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
   // this is used to track restored cached accessories
   public readonly accessories: PlatformAccessory[] = [];
   private readonly homebridgeMoonrakerConfig: HomebridgeMoonrakerConfig | undefined;
+  private readonly printerClients: MoonrakerClient[] = [];
 
   constructor(
     public readonly log: Logger,
@@ -57,6 +58,34 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
       // run the method to discover / register your devices as accessories
       this.discoverDevices();
     });
+
+    this.api.on('shutdown', () => {
+      this.closePrinterClients();
+    });
+  }
+
+  /**
+   * Closes every Moonraker client created by this platform. This cancels
+   * websocket reconnect timers and removes client-owned event listeners when
+   * Homebridge shuts down or restarts.
+   */
+  private closePrinterClients() {
+    for (const client of this.printerClients.splice(0)) {
+      try {
+        const closable = client as MoonrakerClient & {
+          close?: () => void;
+          websocketClient?: { close?: () => void };
+        };
+
+        if (typeof closable.close === 'function') {
+          closable.close();
+        } else if (typeof closable.websocketClient?.close === 'function') {
+          closable.websocketClient.close();
+        }
+      } catch (e) {
+        this.log.debug('Unable to close printer client: %O', e);
+      }
+    }
   }
 
   /**
@@ -110,6 +139,7 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
             timeout: 5000,
           },
         );
+        this.printerClients.push(device);
 
         // Probe connectivity in the background so a temporarily offline printer
         // does not delay Homebridge startup. Accessories are registered

@@ -1,4 +1,5 @@
 import type { API, Logger, PlatformConfig } from 'homebridge';
+import { MoonrakerClient } from 'moonraker-client';
 
 import { HomebridgeMoonrakerPlatform } from '../src/platform';
 import { PLATFORM_NAME, PLUGIN_NAME } from '../src/settings';
@@ -16,8 +17,12 @@ jest.mock('moonraker-client', () => ({
   MoonrakerClient: jest.fn((config: { moonrakerUrl: string }) => ({
     config,
     subscribeToPrinterObjectStatusWithListener: jest.fn(),
+    close: jest.fn(),
+    websocketClient: { close: jest.fn() },
   })),
 }));
+
+const MockMoonrakerClient = MoonrakerClient as unknown as jest.Mock;
 
 jest.mock('../src/util/verifyDevice', () => ({
   verifyDeviceConnection: jest.fn().mockResolvedValue(true),
@@ -89,6 +94,14 @@ function didFinishLaunching(api: TestPlatform['api']): () => void {
   return handler;
 }
 
+function shutdown(api: TestPlatform['api']): () => void {
+  const handler = api.on.mock.calls.find(([event]) => event === 'shutdown')?.[1];
+  if (!handler) {
+    throw new Error('shutdown handler was not registered');
+  }
+  return handler;
+}
+
 async function flush(): Promise<void> {
   await new Promise(resolve => setImmediate(resolve));
 }
@@ -140,6 +153,54 @@ describe('HomebridgeMoonrakerPlatform', () => {
       'Successfully connected to printer with url: %s',
       'http://printer.local',
     );
+  });
+
+  it('closes all printer clients on shutdown exactly once', () => {
+    const testApi = createTestApi();
+    new HomebridgeMoonrakerPlatform(
+      testApi.log,
+      createConfig([
+        { moonrakerUrl: 'http://printer.local', name: 'Test Printer' },
+        { moonrakerUrl: 'http://other.local', name: 'Other Printer' },
+      ]),
+      testApi.api as unknown as API,
+    );
+
+    didFinishLaunching(testApi.api)();
+    const handler = shutdown(testApi.api);
+    handler();
+
+    const clients = MockMoonrakerClient.mock.results.map(result => result.value);
+    expect(clients).toHaveLength(2);
+    for (const client of clients) {
+      expect(client.close).toHaveBeenCalledTimes(1);
+      expect(client.websocketClient.close).not.toHaveBeenCalled();
+    }
+
+    handler();
+    for (const client of clients) {
+      expect(client.close).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('falls back to closing the websocket for older client versions', () => {
+    const testApi = createTestApi();
+    new HomebridgeMoonrakerPlatform(
+      testApi.log,
+      createConfig([{ moonrakerUrl: 'http://printer.local', name: 'Test Printer' }]),
+      testApi.api as unknown as API,
+    );
+
+    didFinishLaunching(testApi.api)();
+    const client = MockMoonrakerClient.mock.results[0].value as {
+      close?: jest.Mock;
+      websocketClient: { close: jest.Mock };
+    };
+    delete client.close;
+
+    shutdown(testApi.api)();
+
+    expect(client.websocketClient.close).toHaveBeenCalledTimes(1);
   });
 
   it('reuses a cached accessory instead of registering it again', () => {
