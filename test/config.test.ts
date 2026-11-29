@@ -16,6 +16,10 @@ describe('PrinterObjectSchema', () => {
     expect(printer.allowCancelPrint).toBe(true);
     expect(printer.filamentSwitchSensors).toEqual([]);
     expect(printer.autoDetectFeatures).toBe(true);
+    expect(printer.preheatPresets).toEqual([]);
+    expect(printer.printJobs).toEqual([]);
+    expect(printer.enableEmergencyStop).toBe(false);
+    expect(printer.maxChamberHeaterTemp).toBe(100);
   });
 
   it('accepts valid temperature sensors', () => {
@@ -68,6 +72,31 @@ describe('PrinterObjectSchema', () => {
     })).toThrow();
   });
 
+  it('validates preheat presets and print job filenames', () => {
+    const printer = PrinterObjectSchema.parse({
+      ...minimalPrinter,
+      preheatPresets: [
+        { name: 'PLA', bedTemperature: 60, extruderTemperature: 210 },
+      ],
+      printJobs: [
+        { name: 'Benchy', filename: 'models/benchy.gcode' },
+      ],
+    });
+
+    expect(printer.preheatPresets).toHaveLength(1);
+    expect(printer.printJobs).toHaveLength(1);
+
+    expect(() => PrinterObjectSchema.parse({
+      ...minimalPrinter,
+      preheatPresets: [{ name: 'Empty' }],
+    })).toThrow(/at least one temperature/);
+
+    expect(() => PrinterObjectSchema.parse({
+      ...minimalPrinter,
+      printJobs: [{ name: 'Bad', filename: '../etc/passwd' }],
+    })).toThrow(/relative/);
+  });
+
   it('rejects an invalid moonraker url', () => {
     expect(() => PrinterObjectSchema.parse({
       ...minimalPrinter,
@@ -100,6 +129,25 @@ describe('HomebridgeMoonrakerConfigSchema', () => {
         name: 'Test Printer',
       }],
     })).toThrow(/Invalid option/);
+  });
+
+  it('parses optional control webhook settings', () => {
+    const config = HomebridgeMoonrakerConfigSchema.parse({
+      features: [Feature.BedThermostat],
+      printers: [{
+        moonrakerUrl: 'http://printer.local',
+        name: 'Test Printer',
+      }],
+      controlWebhook: {
+        enabled: true,
+        port: 8585,
+        bindAddress: '127.0.0.1',
+        token: 'secret',
+      },
+    });
+
+    expect(config.controlWebhook?.enabled).toBe(true);
+    expect(config.controlWebhook?.token).toBe('secret');
   });
 
   it('requires at least one feature', () => {

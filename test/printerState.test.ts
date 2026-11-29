@@ -20,6 +20,10 @@ const printerConfig: PrinterConfig = {
   maxBedHeaterTemp: 120,
   maxExtruderHeaterTemp: 300,
   allowCancelPrint: true,
+  enableEmergencyStop: false,
+  preheatPresets: [],
+  printJobs: [],
+  maxChamberHeaterTemp: 100,
   autoDetectFeatures: true,
 };
 

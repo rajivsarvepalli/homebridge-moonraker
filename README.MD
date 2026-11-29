@@ -28,6 +28,9 @@ Below is a summary of the accessories/features that homebridge-moonraker provide
 * A read-only battery-level accessory for print progress (0-100%).
 * A switch that pauses/resumes the active print.
 * An optional explicit Cancel Print switch (disabled per printer with `allowCancelPrint`).
+* Optional preheat preset switches (for example Preheat PLA).
+* Optional switches to start preconfigured print jobs.
+* An opt-in Emergency Stop switch that sends Klipper's M112 command.
 * Contact sensors for print complete, print paused, print cancelled, print error, printer offline, and filament out events.
 * A temperature sensor for the chamber.
 
@@ -55,6 +58,9 @@ The following features are available via accessories (each one is opted into via
   * Turning it off pauses a printing job.
   * The separate "Print Controls Cancel" switch cancels a print. It is a momentary action and resets immediately; set `allowCancelPrint` to `false` to hide it entirely.
   * Changing the print progress accessory does not pause, resume, or cancel a print.
+* Preheat presets: one momentary switch per configured `preheatPresets` entry. Selecting a preset sets the configured bed, extruder, and optional chamber targets.
+* Print jobs: one momentary switch per configured `printJobs` entry. The switch starts the configured G-code file and refuses to start while a print is already active.
+* Emergency Stop: only created when `enableEmergencyStop` is `true`. It sends `M112` and resets immediately.
 
 
 ### Upgrading from 1.x print controls
@@ -77,6 +83,36 @@ target the old lightbulb should be updated to use the new switches.
 * `autoDetectFeatures` (default `true`) queries Moonraker's loaded printer objects and hides features the printer cannot support. Falls back to the configured features if detection fails.
 * `apiKey` is sent as the `X-Api-Key` header. The websocket is identified with Moonraker after connecting so protected printer objects can be subscribed to.
 * `caCertificatePem` accepts a PEM-encoded CA certificate for printers using a private CA. Certificate validation remains enabled.
+* `preheatPresets` is a list of `{ name, bedTemperature?, extruderTemperature?, chamberTemperature? }` objects. At least one temperature must be set.
+* `printJobs` is a list of `{ name, filename }` objects. Filenames are relative to Moonraker's G-code directory; absolute paths and `..` segments are rejected.
+* `enableEmergencyStop` (default `false`) creates the Emergency Stop switch. Use with care.
+* `chamberHeaterName` and `maxChamberHeaterTemp` configure a chamber heater for preheat presets and thermostat control.
+
+### :link: Shortcuts webhook
+
+The optional webhook lets Apple Shortcuts, Siri, or other local automation tools send printer commands without a HomeKit scene. It is disabled by default.
+
+```json
+"controlWebhook": {
+  "enabled": true,
+  "bindAddress": "127.0.0.1",
+  "port": 8585,
+  "token": "replace-with-a-long-random-token"
+}
+```
+
+Send a POST request to `/api/command` with a bearer token:
+
+```sh
+curl -X POST http://127.0.0.1:8585/api/command \
+  -H 'Authorization: Bearer replace-with-a-long-random-token' \
+  -H 'Content-Type: application/json' \
+  -d '{"printer":"stable-printer-id","command":"start","job":"Benchy"}'
+```
+
+Supported commands: `pause`, `resume`, `cancel`, `start` (requires `job`), `preheat` (requires `preset`), and `emergencyStop`. The printer can be selected by its stable `id` or its name. The webhook refuses to start or preheat while a print is active.
+
+Keep `bindAddress` at `127.0.0.1` unless you explicitly need LAN access, and use a strong token.
 
 ### :package: Installing
 If you are new to Homebridge, please first read the [Homebridge](https://homebridge.io/) [documentation](https://github.com/homebridge/homebridge/wiki) and installation instructions before proceeding.

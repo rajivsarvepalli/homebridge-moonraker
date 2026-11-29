@@ -22,7 +22,11 @@ const printerConfig: PrinterConfig = {
   maxExtruderHeaterTemp: 300,
   notifyCameraToRecordUrl: 'http://camera.local/motion',
   allowCancelPrint: true,
+  enableEmergencyStop: false,
   filamentSwitchSensors: ['filament_sensor'],
+  preheatPresets: [],
+  printJobs: [],
+  maxChamberHeaterTemp: 100,
   autoDetectFeatures: true,
 };
 

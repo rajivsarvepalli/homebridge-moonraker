@@ -11,6 +11,9 @@ import { MoonrakerPrintControlsService } from '../handler/moonrakerPrintControls
 import { MoonrakerNotificationService } from '../handler/moonrakerNotificationService';
 import { MoonrakerTemperatureService } from '../handler/moonrakerTemperatureService';
 import { PrinterStateService } from '../handler/printerStateService';
+import { MoonrakerPreheatPresetService } from '../handler/moonrakerPreheatPresetService';
+import { MoonrakerPrintJobService } from '../handler/moonrakerPrintJobService';
+import { MoonrakerEmergencyStopService } from '../handler/moonrakerEmergencyStopService';
 
 export class MoonrakerPrinterAccessory {
   services: MoonrakerPluginService[] = [];
@@ -59,6 +62,18 @@ export class MoonrakerPrinterAccessory {
 
     if (this.hasFeature(Feature.PrintingControls)) {
       this.services.push(new MoonrakerPrintControlsService(Feature.PrintingControls, context));
+    }
+
+    if (this.hasFeature(Feature.PreheatPresets)) {
+      this.services.push(new MoonrakerPreheatPresetService(context));
+    }
+
+    if (this.hasFeature(Feature.PrintJobs)) {
+      this.services.push(new MoonrakerPrintJobService(context));
+    }
+
+    if (this.config.enableEmergencyStop) {
+      this.services.push(new MoonrakerEmergencyStopService(context));
     }
 
     if (this.hasFeature(Feature.Notifications)) {

@@ -21,7 +21,11 @@ function createPrinterConfig(overrides: Partial<PrinterConfig> = {}): PrinterCon
     maxBedHeaterTemp: 120,
     maxExtruderHeaterTemp: 300,
     allowCancelPrint: true,
+    enableEmergencyStop: false,
     filamentSwitchSensors: [],
+    preheatPresets: [],
+    printJobs: [],
+    maxChamberHeaterTemp: 100,
     autoDetectFeatures: true,
     ...overrides,
   };
@@ -177,6 +181,38 @@ describe('MoonrakerPrinterAccessory', () => {
 
     expect(services.map(service => service.serviceClass)).toEqual([
       Service.AccessoryInformation,
+    ]);
+  });
+
+  it('creates action services for preheat presets, print jobs, and emergency stop', () => {
+    const { accessory, services } = createMockAccessory();
+    new MoonrakerPrinterAccessory(
+      createPlatform(accessory),
+      accessory,
+      createLogger(),
+      createPrinterConfig({
+        enableEmergencyStop: true,
+        preheatPresets: [
+          { name: 'PLA', bedTemperature: 60, extruderTemperature: 210 },
+        ],
+        printJobs: [
+          { name: 'Benchy', filename: 'benchy.gcode' },
+        ],
+      }),
+      [Feature.PreheatPresets, Feature.PrintJobs],
+      createDevice(),
+    );
+
+    expect(services.map(service => service.serviceClass)).toEqual([
+      'AccessoryInformation',
+      Service.Switch,
+      Service.Switch,
+      Service.Switch,
+    ]);
+    expect(services.slice(1).map(service => service.name)).toEqual([
+      'Preheat PLA',
+      'Start Benchy',
+      'Emergency Stop',
     ]);
   });
 
