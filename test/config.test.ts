@@ -15,6 +15,8 @@ describe('PrinterObjectSchema', () => {
     expect(printer.maxExtruderHeaterTemp).toBe(300);
     expect(printer.allowCancelPrint).toBe(true);
     expect(printer.filamentSwitchSensors).toEqual([]);
+    expect(printer.autoDetectFeatures).toBe(true);
+    expect(printer.allowInsecureTls).toBe(false);
   });
 
   it('accepts valid temperature sensors', () => {
@@ -45,6 +47,26 @@ describe('PrinterObjectSchema', () => {
         },
       ],
     })).toThrow(/maxTemp must be greater than minTemp/);
+  });
+
+  it('accepts a stable id and per-printer feature overrides', () => {
+    const printer = PrinterObjectSchema.parse({
+      ...minimalPrinter,
+      id: 'stable-printer-id',
+      features: ['Print Progress'],
+      apiKey: 'secret',
+    });
+
+    expect(printer.id).toBe('stable-printer-id');
+    expect(printer.features).toEqual(['Print Progress']);
+    expect(printer.apiKey).toBe('secret');
+  });
+
+  it('rejects an unknown per-printer feature', () => {
+    expect(() => PrinterObjectSchema.parse({
+      ...minimalPrinter,
+      features: ['Camera(s)'],
+    })).toThrow();
   });
 
   it('rejects an invalid moonraker url', () => {

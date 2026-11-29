@@ -14,11 +14,19 @@ import {
 } from './mocks';
 
 jest.mock('moonraker-client', () => ({
+  WebsocketEvent: { open: 'open', close: 'close' },
   MoonrakerClient: jest.fn((config: { moonrakerUrl: string }) => ({
     config,
     subscribeToPrinterObjectStatusWithListener: jest.fn(),
+    httpRequest: jest.fn().mockResolvedValue({
+      data: {
+        result: {
+          objects: ['print_stats', 'display_status', 'heater_bed', 'extruder'],
+        },
+      },
+    }),
     close: jest.fn(),
-    websocketClient: { close: jest.fn() },
+    websocketClient: { close: jest.fn(), addEventListener: jest.fn() },
   })),
 }));
 
@@ -73,10 +81,13 @@ function createTestApi(): TestPlatform {
   };
 }
 
-function createConfig(printers: PrinterConfigInput[]): PlatformConfig {
+function createConfig(
+  printers: PrinterConfigInput[],
+  features: Feature[] = [Feature.TemperatureSensors],
+): PlatformConfig {
   return {
     platform: 'homebridge-moonraker',
-    features: [Feature.TemperatureSensors],
+    features,
     printers,
   } as unknown as PlatformConfig;
 }
@@ -84,6 +95,11 @@ function createConfig(printers: PrinterConfigInput[]): PlatformConfig {
 interface PrinterConfigInput {
   moonrakerUrl: string;
   name: string;
+  id?: string;
+  features?: Feature[];
+  apiKey?: string;
+  allowInsecureTls?: boolean;
+  autoDetectFeatures?: boolean;
 }
 
 function didFinishLaunching(api: TestPlatform['api']): () => void {
@@ -122,6 +138,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
 
     mockVerifyDeviceConnection.mockResolvedValue(false);
     didFinishLaunching(testApi.api)();
+    await flush();
 
     expect(testApi.createdAccessories).toHaveLength(1);
     expect(testApi.createdAccessories[0].accessory.displayName).toBe('Test Printer');
@@ -131,7 +148,6 @@ describe('HomebridgeMoonrakerPlatform', () => {
       [testApi.createdAccessories[0].accessory],
     );
 
-    await flush();
     expect(testApi.log.warn).toHaveBeenCalledWith(
       expect.stringContaining('is not reachable yet'),
       'http://printer.local',
@@ -155,7 +171,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
     );
   });
 
-  it('closes all printer clients on shutdown exactly once', () => {
+  it('closes all printer clients on shutdown exactly once', async () => {
     const testApi = createTestApi();
     new HomebridgeMoonrakerPlatform(
       testApi.log,
@@ -167,6 +183,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
     );
 
     didFinishLaunching(testApi.api)();
+    await flush();
     const handler = shutdown(testApi.api);
     handler();
 
@@ -183,7 +200,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
     }
   });
 
-  it('falls back to closing the websocket for older client versions', () => {
+  it('falls back to closing the websocket for older client versions', async () => {
     const testApi = createTestApi();
     new HomebridgeMoonrakerPlatform(
       testApi.log,
@@ -192,6 +209,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
     );
 
     didFinishLaunching(testApi.api)();
+    await flush();
     const client = MockMoonrakerClient.mock.results[0].value as {
       close?: jest.Mock;
       websocketClient: { close: jest.Mock };
@@ -203,7 +221,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
     expect(client.websocketClient.close).toHaveBeenCalledTimes(1);
   });
 
-  it('reuses a cached accessory instead of registering it again', () => {
+  it('reuses a cached accessory instead of registering it again', async () => {
     const testApi = createTestApi();
     const cached = createMockAccessory('Test Printer', 'uuid-Test Printer');
     const platform = new HomebridgeMoonrakerPlatform(
@@ -214,6 +232,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
     platform.configureAccessory(cached.accessory);
 
     didFinishLaunching(testApi.api)();
+    await flush();
 
     expect(testApi.api.platformAccessory).not.toHaveBeenCalled();
     expect(testApi.api.registerPlatformAccessories).not.toHaveBeenCalled();
@@ -223,7 +242,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
     );
   });
 
-  it('removes cached accessories for printers no longer in the config', () => {
+  it('removes cached accessories for printers no longer in the config', async () => {
     const testApi = createTestApi();
     const current = createMockAccessory('Test Printer', 'uuid-Test Printer');
     const stale = createMockAccessory('Old Printer', 'uuid-Old Printer');
@@ -236,6 +255,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
     platform.configureAccessory(stale.accessory);
 
     didFinishLaunching(testApi.api)();
+    await flush();
 
     expect(testApi.api.unregisterPlatformAccessories).toHaveBeenCalledWith(
       PLUGIN_NAME,
@@ -244,7 +264,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
     );
   });
 
-  it('does not register printers when names are not unique', () => {
+  it('does not register printers when names are not unique', async () => {
     const testApi = createTestApi();
     new HomebridgeMoonrakerPlatform(
       testApi.log,
@@ -256,11 +276,162 @@ describe('HomebridgeMoonrakerPlatform', () => {
     );
 
     didFinishLaunching(testApi.api)();
+    await flush();
 
     expect(testApi.api.registerPlatformAccessories).not.toHaveBeenCalled();
     expect(testApi.log.error).toHaveBeenCalledWith(
-      expect.stringContaining('Printer names are not unique'),
-      ['Printer', 'Printer'],
+      expect.stringContaining('Printer names and identifiers must be unique'),
+      [
+        { name: 'Printer', id: 'Printer' },
+        { name: 'Printer', id: 'Printer' },
+      ],
+    );
+  });
+
+  it('uses a stable printer id for the accessory UUID', async () => {
+    const testApi = createTestApi();
+    new HomebridgeMoonrakerPlatform(
+      testApi.log,
+      createConfig([{
+        moonrakerUrl: 'http://printer.local',
+        name: 'Display Name',
+        id: 'stable-id',
+      }]),
+      testApi.api as unknown as API,
+    );
+
+    didFinishLaunching(testApi.api)();
+    await flush();
+
+    expect(testApi.api.hap.uuid.generate).toHaveBeenCalledWith('stable-id');
+    expect(testApi.createdAccessories[0].accessory.UUID).toBe('uuid-stable-id');
+  });
+
+  it('allows per-printer feature overrides', async () => {
+    const testApi = createTestApi();
+    new HomebridgeMoonrakerPlatform(
+      testApi.log,
+      createConfig([
+        {
+          moonrakerUrl: 'http://printer.local',
+          name: 'Test Printer',
+          features: [Feature.PrintProgress],
+        },
+      ], [Feature.BedThermostat]),
+      testApi.api as unknown as API,
+    );
+
+    didFinishLaunching(testApi.api)();
+    await flush();
+    expect(testApi.createdAccessories[0].services.map(service => service.serviceClass)).toEqual([
+      Service.AccessoryInformation,
+      Service.Battery,
+    ]);
+  });
+
+  it('skips features whose objects are not reported by Moonraker', async () => {
+    MockMoonrakerClient.mockImplementationOnce((config: { moonrakerUrl: string }) => ({
+      config,
+      subscribeToPrinterObjectStatusWithListener: jest.fn(),
+      httpRequest: jest.fn().mockResolvedValue({
+        data: {
+          result: {
+            objects: ['display_status', 'print_stats'],
+          },
+        },
+      }),
+      close: jest.fn(),
+      websocketClient: { close: jest.fn(), addEventListener: jest.fn() },
+    }));
+
+    const testApi = createTestApi();
+    new HomebridgeMoonrakerPlatform(
+      testApi.log,
+      createConfig([{
+        moonrakerUrl: 'http://printer.local',
+        name: 'Test Printer',
+      }], [Feature.BedThermostat, Feature.PrintProgress]),
+      testApi.api as unknown as API,
+    );
+
+    didFinishLaunching(testApi.api)();
+    await flush();
+
+    expect(testApi.createdAccessories[0].services.map(service => service.serviceClass)).toEqual([
+      Service.AccessoryInformation,
+      Service.Battery,
+    ]);
+    expect(testApi.log.warn).toHaveBeenCalledWith(
+      'Skipping unsupported features for %s: %O',
+      'Test Printer',
+      [Feature.BedThermostat],
+    );
+  });
+
+  it('passes API key and TLS settings to the Moonraker client', async () => {
+    const testApi = createTestApi();
+    new HomebridgeMoonrakerPlatform(
+      testApi.log,
+      createConfig([{
+        moonrakerUrl: 'https://printer.local',
+        name: 'Test Printer',
+        apiKey: 'secret-key',
+        allowInsecureTls: true,
+        autoDetectFeatures: false,
+      }]),
+      testApi.api as unknown as API,
+    );
+
+    didFinishLaunching(testApi.api)();
+    await flush();
+
+    const [clientConfig, httpClientConfig] = MockMoonrakerClient.mock.calls[0];
+    expect(clientConfig.websocketConnectionOptions).toMatchObject({
+      headers: { 'X-Api-Key': 'secret-key' },
+      rejectUnauthorized: false,
+    });
+    expect(httpClientConfig.headers).toEqual({ 'X-Api-Key': 'secret-key' });
+    expect(httpClientConfig.httpsAgent).toBeDefined();
+  });
+
+  it('updates the cached display name when a stable id is used', async () => {
+    const testApi = createTestApi();
+    const cached = createMockAccessory('Old Name', 'uuid-stable-id');
+    const platform = new HomebridgeMoonrakerPlatform(
+      testApi.log,
+      createConfig([{
+        moonrakerUrl: 'http://printer.local',
+        name: 'New Name',
+        id: 'stable-id',
+      }]),
+      testApi.api as unknown as API,
+    );
+    platform.configureAccessory(cached.accessory);
+
+    didFinishLaunching(testApi.api)();
+    await flush();
+
+    expect(cached.accessory.displayName).toBe('New Name');
+  });
+
+  it('rejects duplicate printer ids before registering accessories', async () => {
+    const testApi = createTestApi();
+    new HomebridgeMoonrakerPlatform(
+      testApi.log,
+      createConfig([
+        { moonrakerUrl: 'http://printer.local', name: 'Printer A', id: 'same' },
+        { moonrakerUrl: 'http://other.local', name: 'Printer B', id: 'same' },
+      ]),
+      testApi.api as unknown as API,
+    );
+
+    didFinishLaunching(testApi.api)();
+    await flush();
+
+    expect(testApi.api.registerPlatformAccessories).not.toHaveBeenCalled();
+    expect(testApi.log.error).toHaveBeenCalledWith(
+      expect.stringContaining('Printer names and identifiers must be unique'),
+      expect.any(Array),
     );
   });
 

@@ -182,6 +182,49 @@
                 "maxLength": 255
               },
               "description": "Klipper filament_switch_sensor names (with or without the 'filament_switch_sensor ' prefix). A Filament Out contact sensor is created when configured."
+            },
+            "id": {
+              "title": "Stable Printer ID",
+              "type": "string",
+              "description": "Optional stable identifier for this printer. Use it before renaming a printer so HomeKit scenes and automations keep working. Must be unique.",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "features": {
+              "title": "Printer Feature Overrides",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "Bed Thermostat",
+                  "Extruder Thermostat",
+                  "Print Progress",
+                  "Temperature Sensor(s)",
+                  "Print Controls",
+                  "Notifications"
+                ]
+              },
+              "description": "Optional feature list for this printer. When omitted, the global Enabled Features list is used."
+            },
+            "apiKey": {
+              "title": "Moonraker API Key",
+              "type": "string",
+              "description": "Optional Moonraker API key. Sent as the X-Api-Key header and used to authenticate the websocket connection.",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "allowInsecureTls": {
+              "title": "Allow Self-Signed Certificates",
+              "type": "boolean",
+              "default": false,
+              "description": "Accept self-signed TLS certificates for HTTPS/WSS printer connections. Only enable for trusted local networks."
+            },
+            "autoDetectFeatures": {
+              "title": "Auto-Detect Printer Features",
+              "type": "boolean",
+              "default": true,
+              "description": "Query Moonraker for loaded printer objects and hide features the printer does not support. Falls back to configured features if detection fails."
             }
           }
         }

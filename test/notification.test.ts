@@ -23,6 +23,8 @@ const printerConfig: PrinterConfig = {
   notifyCameraToRecordUrl: 'http://camera.local/motion',
   allowCancelPrint: true,
   filamentSwitchSensors: ['filament_sensor'],
+  allowInsecureTls: false,
+  autoDetectFeatures: true,
 };
 
 function createTestContext(config: PrinterConfig = printerConfig): {

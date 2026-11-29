@@ -1,11 +1,14 @@
 import { API, DynamicPlatformPlugin, Logger, PlatformAccessory, PlatformConfig, Service, Characteristic } from 'homebridge';
+import { Agent } from 'https';
 
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings';
 import { HomebridgeMoonrakerConfig, HomebridgeMoonrakerConfigSchema } from './model/config/config';
 import { MoonrakerPrinterAccessory } from './accessories/printerAccessory';
 import { MoonrakerClient } from 'moonraker-client';
 import { verifyDeviceConnection } from './util/verifyDevice';
-import { isUniquePrinterNames } from './validator/validateConfig';
+import { filterAvailableFeatures, getPrinterObjects } from './util/printerCapabilities';
+import { isUniquePrinterIdentifiers, isUniquePrinterNames } from './validator/validateConfig';
+import { PrinterConfig } from './model/config/printerConfig';
 import { ZodError } from 'zod';
 
 /**
@@ -100,6 +103,37 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
   }
 
   /**
+   * Builds a Moonraker client with optional API-key and TLS settings.
+   */
+  private createPrinterClient(printer: PrinterConfig): MoonrakerClient {
+    const headers = printer.apiKey
+      ? { 'X-Api-Key': printer.apiKey }
+      : undefined;
+    const websocketOptions = printer.apiKey || printer.allowInsecureTls
+      ? {
+        headers,
+        rejectUnauthorized: !printer.allowInsecureTls,
+      }
+      : undefined;
+    const httpsAgent = printer.allowInsecureTls
+      ? new Agent({ rejectUnauthorized: false })
+      : undefined;
+
+    return new MoonrakerClient(
+      {
+        moonrakerUrl: printer.moonrakerUrl,
+        httpTimeout: 5000,
+        websocketConnectionOptions: websocketOptions,
+      },
+      {
+        timeout: 5000,
+        headers,
+        httpsAgent,
+      },
+    );
+  }
+
+  /**
    * Discover printers from the plugin config and register one accessory per printer.
    *
    * Accessories are registered even if a printer is not reachable at Homebridge startup.
@@ -115,35 +149,27 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
 
       const { printers, features } = pluginConfig;
 
-      if (!isUniquePrinterNames(printers)) {
-        const printerNames = printers.map(printerConfig => {
-          return printerConfig.name;
-        });
-        this.log.error('Printer names are not unique in provided input see names: %O.\n' +
-        ' This plugin will not add any printers until the config is corrected', printerNames);
+      if (!isUniquePrinterNames(printers) || !isUniquePrinterIdentifiers(printers)) {
+        const identities = printers.map(printerConfig => ({
+          name: printerConfig.name,
+          id: printerConfig.id ?? printerConfig.name,
+        }));
+        this.log.error('Printer names and identifiers must be unique. See printers: %O.\n' +
+        ' This plugin will not add any printers until the config is corrected', identities);
         return;
       }
 
       const configuredUuids = new Set<string>();
 
       for (const printer of printers) {
-        const uuid = this.api.hap.uuid.generate(printer.name);
-        configuredUuids.add(uuid);
-
-        const device = new MoonrakerClient(
-          {
-            moonrakerUrl: printer.moonrakerUrl,
-            httpTimeout: 5000,
-          },
-          {
-            timeout: 5000,
-          },
-        );
+        const device = this.createPrinterClient(printer);
         this.printerClients.push(device);
 
-        // Probe connectivity in the background so a temporarily offline printer
-        // does not delay Homebridge startup. Accessories are registered
-        // regardless and will recover once the printer comes online.
+        const uuid = this.api.hap.uuid.generate(printer.id ?? printer.name);
+        configuredUuids.add(uuid);
+
+        // Probe connectivity in the background and fetch capabilities in
+        // parallel.  Accessories are registered even if either request fails.
         verifyDeviceConnection(this.log, device)
           .then(isPrinterUp => {
             if (isPrinterUp) {
@@ -157,19 +183,38 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
             this.log.debug('Unexpected error while checking printer connectivity: %O', e);
           });
 
+        const configuredFeatures = printer.features ?? features;
+        const availableObjects = printer.autoDetectFeatures
+          ? await getPrinterObjects(device)
+          : undefined;
+        const activeFeatures = filterAvailableFeatures(configuredFeatures, availableObjects);
+
+        if (availableObjects) {
+          this.log.debug('Printer objects for %s: %O', printer.name, availableObjects);
+          const skipped = configuredFeatures.filter(feature => !activeFeatures.includes(feature));
+          if (skipped.length > 0) {
+            this.log.warn('Skipping unsupported features for %s: %O',
+              printer.name, skipped);
+          }
+        }
+
         const existingAccessory = this.accessories.find(accessory => accessory.UUID === uuid);
 
         if (existingAccessory) {
-          // the accessory already exists
+          // the accessory already exists. Update the display name if the
+          // user renamed the printer but kept a stable id.
+          if (existingAccessory.displayName !== printer.name) {
+            existingAccessory.displayName = printer.name;
+          }
           this.log.info('Restoring existing accessory from cache: %s', existingAccessory.displayName);
           new MoonrakerPrinterAccessory(
-            this, existingAccessory, this.log, printer, features, device);
+            this, existingAccessory, this.log, printer, activeFeatures, device);
         } else {
           // register the accessory
           this.log.info('Adding new accessory: %s', printer.name);
           const accessory = new this.api.platformAccessory(printer.name, uuid);
 
-          new MoonrakerPrinterAccessory(this, accessory, this.log, printer, features, device);
+          new MoonrakerPrinterAccessory(this, accessory, this.log, printer, activeFeatures, device);
           this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
         }
       }

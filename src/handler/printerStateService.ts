@@ -1,6 +1,7 @@
 import type { Logger } from 'homebridge';
 import { MoonrakerClient, WebsocketEvent } from 'moonraker-client';
 import { PrinterConfig } from '../model/config/printerConfig';
+import { PLUGIN_NAME, PLUGIN_VERSION } from '../settings';
 import {
   initialPrinterState,
   normalizePrintState,
@@ -36,6 +37,7 @@ export function temperatureSensorObjectName(sensorName: string): string {
  */
 export class PrinterStateService {
   private readonly listeners = new Set<PrinterStateListener>();
+  private readonly subscriptions: Record<string, string[]>;
   private readonly unsubscribe: () => void;
   private state = initialPrinterState();
 
@@ -44,7 +46,7 @@ export class PrinterStateService {
     private readonly device: MoonrakerClient,
     private readonly config: PrinterConfig,
   ) {
-    const subscriptions: Record<string, string[]> = {
+    this.subscriptions = {
       print_stats: ['state', 'filename', 'total_duration', 'print_duration', 'filament_used'],
       display_status: ['progress', 'message'],
       heater_bed: ['temperature', 'target'],
@@ -52,15 +54,15 @@ export class PrinterStateService {
     };
 
     for (const sensor of config.temperatureSensors) {
-      subscriptions[temperatureSensorObjectName(sensor.moonrakerName)] = ['temperature'];
+      this.subscriptions[temperatureSensorObjectName(sensor.moonrakerName)] = ['temperature'];
     }
 
     for (const sensorName of config.filamentSwitchSensors) {
-      subscriptions[filamentSwitchObjectName(sensorName)] = ['filament_detected'];
+      this.subscriptions[filamentSwitchObjectName(sensorName)] = ['filament_detected'];
     }
 
     this.unsubscribe = device.subscribeToPrinterObjectStatusWithListener(
-      subscriptions,
+      this.subscriptions,
       this.handleNotification.bind(this),
     );
 
@@ -94,6 +96,23 @@ export class PrinterStateService {
     this.update({
       ...this.state,
       online: true,
+    });
+
+    if (this.config.apiKey) {
+      this.identifyConnection();
+      // The client may have sent its subscriptions before authentication was
+      // established.  Re-send them after identify so each reconnect can query
+      // protected Moonraker objects.
+      this.device.subscribeToPrinterObjectStatus?.(this.subscriptions);
+    }
+  }
+
+  private identifyConnection(): void {
+    this.device.sendWebsocketMessage?.('server.connection.identify', {
+      client_name: PLUGIN_NAME,
+      version: PLUGIN_VERSION,
+      type: 'web',
+      api_key: this.config.apiKey,
     });
   }
 

@@ -1,14 +1,8 @@
 import { PrinterObjectSchema } from './printerConfig';
 import { z } from 'zod';
+import { Feature } from './feature';
 
-export enum Feature {
-  BedThermostat = 'Bed Thermostat',
-  ExtruderThermostat = 'Extruder Thermostat',
-  PrintProgress = 'Print Progress',
-  PrintingControls = 'Print Controls',
-  Notifications = 'Notifications',
-  TemperatureSensors = 'Temperature Sensor(s)',
-}
+export { Feature };
 
 export const HomebridgeMoonrakerConfigSchema = z.object({
   features: z.array(z.nativeEnum(Feature)).nonempty(),

@@ -20,17 +20,23 @@ const printerConfig: PrinterConfig = {
   maxBedHeaterTemp: 120,
   maxExtruderHeaterTemp: 300,
   allowCancelPrint: true,
+  allowInsecureTls: false,
+  autoDetectFeatures: true,
 };
 
 function createDevice() {
   let handler: ((event: unknown) => void) | undefined;
   const unsubscribe = jest.fn();
   const addEventListener = jest.fn();
+  const sendWebsocketMessage = jest.fn();
+  const subscribeToPrinterObjectStatus = jest.fn();
   const device = {
     subscribeToPrinterObjectStatusWithListener: jest.fn((_objects, listener) => {
       handler = listener;
       return unsubscribe;
     }),
+    subscribeToPrinterObjectStatus,
+    sendWebsocketMessage,
     websocketClient: {
       addEventListener,
     },
@@ -40,6 +46,8 @@ function createDevice() {
     device,
     addEventListener,
     subscribe: device.subscribeToPrinterObjectStatusWithListener as jest.Mock,
+    subscribeToPrinterObjectStatus,
+    sendWebsocketMessage,
     unsubscribe,
     notify: (event: unknown) => handler?.(event),
   };
@@ -179,6 +187,41 @@ describe('PrinterStateService', () => {
     service.close();
 
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('identifies the websocket and resubscribes when an API key is configured', () => {
+    const { device, addEventListener, subscribeToPrinterObjectStatus, sendWebsocketMessage } = createDevice();
+    new PrinterStateService(createLogger(), device, {
+      ...printerConfig,
+      apiKey: 'secret-key',
+    });
+
+    const open = addEventListener.mock.calls.find(
+      ([event]) => event === 'open' as WebsocketEvent,
+    )?.[1] as () => void;
+    open();
+
+    expect(sendWebsocketMessage).toHaveBeenCalledWith(
+      'server.connection.identify',
+      expect.objectContaining({ api_key: 'secret-key' }),
+    );
+    expect(subscribeToPrinterObjectStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        print_stats: expect.arrayContaining(['state']),
+      }),
+    );
+  });
+
+  it('does not identify the websocket without an API key', () => {
+    const { device, addEventListener, sendWebsocketMessage } = createDevice();
+    new PrinterStateService(createLogger(), device, printerConfig);
+
+    const open = addEventListener.mock.calls.find(
+      ([event]) => event === 'open' as WebsocketEvent,
+    )?.[1] as () => void;
+    open();
+
+    expect(sendWebsocketMessage).not.toHaveBeenCalled();
   });
 
   it('does not let listener failures break other listeners', () => {
