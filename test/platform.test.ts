@@ -98,7 +98,7 @@ interface PrinterConfigInput {
   id?: string;
   features?: Feature[];
   apiKey?: string;
-  allowInsecureTls?: boolean;
+  caCertificatePem?: string;
   autoDetectFeatures?: boolean;
 }
 
@@ -376,7 +376,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
         moonrakerUrl: 'https://printer.local',
         name: 'Test Printer',
         apiKey: 'secret-key',
-        allowInsecureTls: true,
+        caCertificatePem: 'test-ca-pem',
         autoDetectFeatures: false,
       }]),
       testApi.api as unknown as API,
@@ -388,7 +388,7 @@ describe('HomebridgeMoonrakerPlatform', () => {
     const [clientConfig, httpClientConfig] = MockMoonrakerClient.mock.calls[0];
     expect(clientConfig.websocketConnectionOptions).toMatchObject({
       headers: { 'X-Api-Key': 'secret-key' },
-      rejectUnauthorized: false,
+      ca: 'test-ca-pem',
     });
     expect(httpClientConfig.headers).toEqual({ 'X-Api-Key': 'secret-key' });
     expect(httpClientConfig.httpsAgent).toBeDefined();

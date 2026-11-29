@@ -76,7 +76,7 @@ target the old lightbulb should be updated to use the new switches.
 * `features` can be set per printer to override the global feature list.
 * `autoDetectFeatures` (default `true`) queries Moonraker's loaded printer objects and hides features the printer cannot support. Falls back to the configured features if detection fails.
 * `apiKey` is sent as the `X-Api-Key` header. The websocket is identified with Moonraker after connecting so protected printer objects can be subscribed to.
-* `allowInsecureTls` (default `false`) accepts self-signed certificates. Only enable this for printers on a trusted local network; prefer installing a valid certificate instead.
+* `caCertificatePem` accepts a PEM-encoded CA certificate for printers using a private CA. Certificate validation remains enabled.
 
 ### :package: Installing
 If you are new to Homebridge, please first read the [Homebridge](https://homebridge.io/) [documentation](https://github.com/homebridge/homebridge/wiki) and installation instructions before proceeding.

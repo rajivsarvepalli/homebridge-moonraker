@@ -16,7 +16,6 @@ describe('PrinterObjectSchema', () => {
     expect(printer.allowCancelPrint).toBe(true);
     expect(printer.filamentSwitchSensors).toEqual([]);
     expect(printer.autoDetectFeatures).toBe(true);
-    expect(printer.allowInsecureTls).toBe(false);
   });
 
   it('accepts valid temperature sensors', () => {

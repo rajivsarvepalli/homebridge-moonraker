@@ -214,17 +214,18 @@
               "minLength": 1,
               "maxLength": 2048
             },
-            "allowInsecureTls": {
-              "title": "Allow Self-Signed Certificates",
-              "type": "boolean",
-              "default": false,
-              "description": "Accept self-signed TLS certificates for HTTPS/WSS printer connections. Only enable for trusted local networks."
-            },
             "autoDetectFeatures": {
               "title": "Auto-Detect Printer Features",
               "type": "boolean",
               "default": true,
               "description": "Query Moonraker for loaded printer objects and hide features the printer does not support. Falls back to configured features if detection fails."
+            },
+            "caCertificatePem": {
+              "title": "Custom CA Certificate (PEM)",
+              "type": "string",
+              "description": "Optional PEM-encoded CA certificate for a printer using a private certificate authority. Certificate validation remains enabled.",
+              "minLength": 1,
+              "maxLength": 16384
             }
           }
         }

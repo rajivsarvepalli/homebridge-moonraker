@@ -10,7 +10,6 @@ function printer(name: string): PrinterConfig {
     maxExtruderHeaterTemp: 300,
     allowCancelPrint: true,
     filamentSwitchSensors: [],
-    allowInsecureTls: false,
     autoDetectFeatures: true,
   };
 }

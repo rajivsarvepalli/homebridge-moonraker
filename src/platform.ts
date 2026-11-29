@@ -109,14 +109,14 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
     const headers = printer.apiKey
       ? { 'X-Api-Key': printer.apiKey }
       : undefined;
-    const websocketOptions = printer.apiKey || printer.allowInsecureTls
+    const websocketOptions = printer.apiKey || printer.caCertificatePem
       ? {
         headers,
-        rejectUnauthorized: !printer.allowInsecureTls,
+        ca: printer.caCertificatePem,
       }
       : undefined;
-    const httpsAgent = printer.allowInsecureTls
-      ? new Agent({ rejectUnauthorized: false })
+    const httpsAgent = printer.caCertificatePem
+      ? new Agent({ ca: printer.caCertificatePem })
       : undefined;
 
     return new MoonrakerClient(

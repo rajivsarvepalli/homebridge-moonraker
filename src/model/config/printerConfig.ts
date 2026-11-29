@@ -17,7 +17,7 @@ export const PrinterObjectSchema = z.object({
   features: z.array(z.nativeEnum(Feature)).optional(),
   notifyCameraToRecordUrl:  z.string().url().optional(),
   apiKey: z.string().min(1).max(2048).optional(),
-  allowInsecureTls: z.boolean().default(false),
+  caCertificatePem: z.string().min(1).max(16384).optional(),
   autoDetectFeatures: z.boolean().default(true),
   // Features are opt-in, so every feature-specific setting is optional and
   // falls back to a sensible default when the feature is disabled.
