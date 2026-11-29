@@ -20,6 +20,7 @@ describe('PrinterObjectSchema', () => {
     expect(printer.printJobs).toEqual([]);
     expect(printer.enableEmergencyStop).toBe(false);
     expect(printer.maxChamberHeaterTemp).toBe(100);
+    expect(printer.contactSensors).toEqual([]);
   });
 
   it('accepts valid temperature sensors', () => {
@@ -95,6 +96,23 @@ describe('PrinterObjectSchema', () => {
       ...minimalPrinter,
       printJobs: [{ name: 'Bad', filename: '../etc/passwd' }],
     })).toThrow(/relative/);
+  });
+
+  it('accepts generic contact sensors', () => {
+    const printer = PrinterObjectSchema.parse({
+      ...minimalPrinter,
+      contactSensors: [
+        {
+          name: 'Enclosure Door',
+          moonrakerObject: 'filament_switch_sensor door',
+          field: 'filament_detected',
+          activeWhenTrue: false,
+        },
+      ],
+    });
+
+    expect(printer.contactSensors).toHaveLength(1);
+    expect(printer.contactSensors[0].activeWhenTrue).toBe(false);
   });
 
   it('rejects an invalid moonraker url', () => {

@@ -61,6 +61,18 @@ export class PrinterStateService {
       this.subscriptions[filamentSwitchObjectName(sensorName)] = ['filament_detected'];
     }
 
+    if (config.chamberHeaterName) {
+      this.subscriptions[config.chamberHeaterName] = ['temperature', 'target'];
+    }
+
+    for (const sensor of config.contactSensors) {
+      const fields = this.subscriptions[sensor.moonrakerObject] ?? [];
+      if (!fields.includes(sensor.field)) {
+        fields.push(sensor.field);
+      }
+      this.subscriptions[sensor.moonrakerObject] = fields;
+    }
+
     this.unsubscribe = device.subscribeToPrinterObjectStatusWithListener(
       this.subscriptions,
       this.handleNotification.bind(this),
@@ -220,6 +232,38 @@ export class PrinterStateService {
       if (updated) {
         patch.filamentSwitchSensors = filamentSensors;
         patch.filamentOut = Object.values(filamentSensors).some(detected => !detected);
+      }
+    }
+
+    if (this.config.chamberHeaterName) {
+      const chamber = getPrinterObject(status, this.config.chamberHeaterName);
+      if (chamber && (typeof chamber.temperature === 'number' || typeof chamber.target === 'number')) {
+        patch.chamberHeater = {
+          ...this.state.chamberHeater,
+          currentTemperature: typeof chamber.temperature === 'number'
+            ? chamber.temperature : this.state.chamberHeater.currentTemperature,
+          targetTemperature: typeof chamber.target === 'number'
+            ? chamber.target : this.state.chamberHeater.targetTemperature,
+        };
+      }
+    }
+
+    if (this.config.contactSensors.length > 0) {
+      const contactSensors = { ...this.state.contactSensors };
+      let updated = false;
+      for (const sensor of this.config.contactSensors) {
+        const value = getPrinterObject(status, sensor.moonrakerObject)?.[sensor.field];
+        if (typeof value === 'boolean') {
+          contactSensors[sensor.name] = value === sensor.activeWhenTrue;
+          updated = true;
+        } else if (typeof value === 'number') {
+          contactSensors[sensor.name] = (value !== 0) === sensor.activeWhenTrue;
+          updated = true;
+        }
+      }
+
+      if (updated) {
+        patch.contactSensors = contactSensors;
       }
     }
 

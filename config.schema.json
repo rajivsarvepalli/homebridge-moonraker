@@ -27,7 +27,8 @@
             "Print Controls",
             "Notifications",
             "Preheat Presets",
-            "Print Jobs"
+            "Print Jobs",
+            "Chamber Thermostat"
           ]
         }
       },
@@ -206,7 +207,8 @@
                   "Print Controls",
                   "Notifications",
                   "Preheat Presets",
-                  "Print Jobs"
+                  "Print Jobs",
+                  "Chamber Thermostat"
                 ]
               },
               "description": "Optional feature list for this printer. When omitted, the global Enabled Features list is used."
@@ -318,6 +320,53 @@
               "default": 100,
               "minimum": 1,
               "maximum": 1000
+            },
+            "contactSensors": {
+              "title": "Custom Contact Sensor(s)",
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Sensor Name",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "moonrakerObject": {
+                    "type": "string",
+                    "title": "Moonraker Object",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Klipper object name, for example filament_switch_sensor door."
+                  },
+                  "field": {
+                    "type": "string",
+                    "title": "Object Field",
+                    "default": "filament_detected",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "activeWhenTrue": {
+                    "type": "boolean",
+                    "title": "Active When Field Is True",
+                    "default": true
+                  }
+                },
+                "required": [
+                  "name",
+                  "moonrakerObject"
+                ]
+              },
+              "description": "Additional binary sensors exposed as HomeKit contact sensors."
+            },
+            "nozzleLifetimeHours": {
+              "title": "Nozzle Lifetime (Hours)",
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 100000,
+              "description": "Optional nozzle maintenance lifetime. The plugin accumulates completed print time and exposes remaining nozzle life as a FilterMaintenance accessory."
             }
           }
         }

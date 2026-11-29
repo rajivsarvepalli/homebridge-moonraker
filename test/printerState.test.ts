@@ -17,6 +17,7 @@ const printerConfig: PrinterConfig = {
     { name: 'Chamber', moonrakerName: 'chamber', minTemp: 0, maxTemp: 100 },
   ],
   filamentSwitchSensors: ['filament_sensor'],
+  contactSensors: [],
   maxBedHeaterTemp: 120,
   maxExtruderHeaterTemp: 300,
   allowCancelPrint: true,
@@ -148,6 +149,52 @@ describe('PrinterStateService', () => {
     expect(service.snapshot.filamentOut).toBe(true);
     expect(service.snapshot.online).toBe(true);
     expect(listener).toHaveBeenLastCalledWith(service.snapshot);
+  });
+
+  it('subscribes to chamber heater and custom contact sensor objects', () => {
+    const { device, subscribe } = createDevice();
+    new PrinterStateService(createLogger(), device, {
+      ...printerConfig,
+      chamberHeaterName: 'heater_generic chamber',
+      contactSensors: [{
+        name: 'Enclosure Door',
+        moonrakerObject: 'filament_switch_sensor door',
+        field: 'filament_detected',
+        activeWhenTrue: false,
+      }],
+    });
+
+    expect(subscribe.mock.calls[0][0]).toMatchObject({
+      'heater_generic chamber': ['temperature', 'target'],
+      'filament_switch_sensor door': ['filament_detected'],
+    });
+  });
+
+  it('publishes chamber heater and custom contact sensor state', () => {
+    const { device, notify } = createDevice();
+    const service = new PrinterStateService(createLogger(), device, {
+      ...printerConfig,
+      chamberHeaterName: 'heater_generic chamber',
+      contactSensors: [{
+        name: 'Enclosure Door',
+        moonrakerObject: 'filament_switch_sensor door',
+        field: 'filament_detected',
+        activeWhenTrue: false,
+      }],
+    });
+
+    notify({
+      objectNotification: {
+        'heater_generic chamber': { temperature: 40, target: 50 },
+        'filament_switch_sensor door': { filament_detected: false },
+      },
+    });
+
+    expect(service.snapshot.chamberHeater).toEqual({
+      currentTemperature: 40,
+      targetTemperature: 50,
+    });
+    expect(service.snapshot.contactSensors).toEqual({ 'Enclosure Door': true });
   });
 
   it('clamps invalid progress values', () => {

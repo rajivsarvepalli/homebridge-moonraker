@@ -23,6 +23,7 @@ const printerConfig: PrinterConfig = {
   allowCancelPrint: true,
   enableEmergencyStop: false,
   filamentSwitchSensors: [],
+  contactSensors: [],
   preheatPresets: [],
   printJobs: [],
   maxChamberHeaterTemp: 100,
@@ -35,6 +36,7 @@ interface ThermostatTestContext {
     getOctoprintPrinterData: jest.Mock;
     setBedTemperature: jest.Mock;
     setExtruderTemperature: jest.Mock;
+    sendGcode: jest.Mock;
   };
   printerState: MockPrinterState;
   thermostatService: () => MockService;
@@ -47,6 +49,7 @@ function createTestContext(config: PrinterConfig = printerConfig): ThermostatTes
     getOctoprintPrinterData: jest.fn().mockResolvedValue(undefined),
     setBedTemperature: jest.fn().mockResolvedValue(true),
     setExtruderTemperature: jest.fn().mockResolvedValue(true),
+    sendGcode: jest.fn().mockResolvedValue(true),
   };
   const printerState = createMockPrinterState();
 
@@ -189,6 +192,58 @@ describe('MoonrakerThermostatService', () => {
       await service.handleTargetTemperatureSet(220);
       expect(device.setExtruderTemperature).toHaveBeenCalledWith(220);
       expect(characteristicValue(thermostatService(), Characteristic.TargetTemperature)).toBe(220);
+    });
+  });
+
+  describe('chamber heater', () => {
+    const chamberConfig: PrinterConfig = {
+      ...printerConfig,
+      chamberHeaterName: 'heater_generic chamber',
+      maxChamberHeaterTemp: 120,
+    };
+
+    it('subscribes to the shared printer state', () => {
+      const { context } = createTestContext(chamberConfig);
+      new MoonrakerThermostatService(ThermostatType.ChamberHeater, 'Chamber Thermostat', context);
+
+      expect(context.printerState.subscribe).toHaveBeenCalledWith(expect.any(Function));
+    });
+
+    it('reads chamber temperature and target from shared state', async () => {
+      const { context, printerState } = createTestContext(chamberConfig);
+      printerState.update({
+        chamberHeater: { currentTemperature: 35, targetTemperature: 50 },
+      });
+      const service = new MoonrakerThermostatService(
+        ThermostatType.ChamberHeater, 'Chamber Thermostat', context);
+
+      expect(await service.handleCurrentTemperatureGet()).toBe(35);
+      expect(await service.handleTargetTemperatureGet()).toBe(50);
+    });
+
+    it('applies chamber temperature using a gcode command', async () => {
+      const { context, device } = createTestContext(chamberConfig);
+      const service = new MoonrakerThermostatService(
+        ThermostatType.ChamberHeater, 'Chamber Thermostat', context);
+
+      await service.handleTargetTemperatureSet(55);
+
+      expect(device.sendGcode).toHaveBeenCalledWith(
+        'SET_HEATER_TEMPERATURE HEATER=heater_generic chamber TARGET=55',
+      );
+    });
+
+    it('updates characteristics from chamber state notifications', () => {
+      const { context, printerState, thermostatService } = createTestContext(chamberConfig);
+      new MoonrakerThermostatService(
+        ThermostatType.ChamberHeater, 'Chamber Thermostat', context);
+
+      printerState.update({
+        chamberHeater: { currentTemperature: 38, targetTemperature: 60 },
+      });
+
+      expect(characteristicValue(thermostatService(), Characteristic.TargetTemperature)).toBe(60);
+      expect(characteristicValue(thermostatService(), Characteristic.CurrentTemperature)).toBe(38);
     });
   });
 });

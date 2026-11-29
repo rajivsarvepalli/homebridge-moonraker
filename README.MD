@@ -25,6 +25,7 @@ Below is a summary of the accessories/features that homebridge-moonraker provide
 
 * A thermostat for the bed heater.
 * A thermostat for the extruder heater.
+* An optional thermostat for a chamber heater.
 * A read-only battery-level accessory for print progress (0-100%).
 * A switch that pauses/resumes the active print.
 * An optional explicit Cancel Print switch (disabled per printer with `allowCancelPrint`).
@@ -32,6 +33,8 @@ Below is a summary of the accessories/features that homebridge-moonraker provide
 * Optional switches to start preconfigured print jobs.
 * An opt-in Emergency Stop switch that sends Klipper's M112 command.
 * Contact sensors for print complete, print paused, print cancelled, print error, printer offline, and filament out events.
+* Custom contact sensors for additional Klipper binary objects, such as an enclosure door.
+* An optional Nozzle Maintenance accessory when `nozzleLifetimeHours` is configured.
 * A temperature sensor for the chamber.
 
 Multiple printers for a single plugin instance are supported.
@@ -48,11 +51,13 @@ The following features are available via accessories (each one is opted into via
 
 * A thermostat for the bed heater - which can control your bed heater.
 * A thermostat for the extruder heater - which can control your extruder heater.
+* An optional chamber heater thermostat when `chamberHeaterName` is configured.
 * A read-only print progress accessory - represented as a HomeKit battery percentage.
 * A temperature sensor for the chamber.
 * Contact sensors for print complete, print paused, print cancelled, and print error occurrences. These sensors can be enabled for notifications inside Apple Home to provide printer status changes directly to your phone.
 * A Printer Offline contact sensor so you can automate actions when the printer disconnects.
 * An optional Filament Out contact sensor when you configure `filamentSwitchSensors`.
+* Optional custom contact sensors when you configure `contactSensors`.
 * Print controls:
   * Turning the "Print Controls" switch on resumes a paused print.
   * Turning it off pauses a printing job.
@@ -87,6 +92,8 @@ target the old lightbulb should be updated to use the new switches.
 * `printJobs` is a list of `{ name, filename }` objects. Filenames are relative to Moonraker's G-code directory; absolute paths and `..` segments are rejected.
 * `enableEmergencyStop` (default `false`) creates the Emergency Stop switch. Use with care.
 * `chamberHeaterName` and `maxChamberHeaterTemp` configure a chamber heater for preheat presets and thermostat control.
+* `contactSensors` supports additional binary Klipper objects as HomeKit contact sensors. For example, `{ "name": "Enclosure Door", "moonrakerObject": "filament_switch_sensor door", "field": "filament_detected", "activeWhenTrue": false }`.
+* `nozzleLifetimeHours` enables a Nozzle Maintenance FilterMaintenance accessory. Completed print time is accumulated and persisted in Homebridge storage; use the HomeKit reset action to start a fresh interval.
 
 ### :link: Shortcuts webhook
 

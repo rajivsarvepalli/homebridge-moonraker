@@ -16,6 +16,7 @@ interface NotificationState {
   error: boolean;
   offline: boolean;
   filamentOut: boolean;
+  contactSensors: Record<string, boolean>;
 }
 
 /**
@@ -43,6 +44,7 @@ export class MoonrakerNotificationService extends MoonrakerPluginService {
   private readonly errorService: Service;
   private readonly offlineService: Service;
   private readonly filamentService?: Service;
+  private readonly customContactServices = new Map<string, Service>();
 
   constructor(private readonly name: string, context: MoonrakerPluginServiceContext) {
     super(context);
@@ -72,6 +74,10 @@ export class MoonrakerNotificationService extends MoonrakerPluginService {
       ? this.addContactSensor('Filament Out')
       : undefined;
 
+    for (const sensor of config.contactSensors) {
+      this.customContactServices.set(sensor.name, this.addContactSensor(sensor.name));
+    }
+
     this.state = {
       printState: 'unknown',
       complete: false,
@@ -80,6 +86,7 @@ export class MoonrakerNotificationService extends MoonrakerPluginService {
       error: false,
       offline: true,
       filamentOut: false,
+      contactSensors: {},
     };
 
     printerState.subscribe(this.handleStateUpdate.bind(this));
@@ -94,6 +101,13 @@ export class MoonrakerNotificationService extends MoonrakerPluginService {
     const error = printState === 'error';
     const offline = !next.online;
     const filamentOut = next.filamentOut;
+    const contactSensors = next.contactSensors;
+
+    const contactSensorsChanged = Object.keys(contactSensors).some(name => {
+      return contactSensors[name] !== this.state.contactSensors[name];
+    }) || Object.keys(this.state.contactSensors).some(name => {
+      return !(name in contactSensors);
+    });
 
     if (
       complete === this.state.complete
@@ -103,6 +117,7 @@ export class MoonrakerNotificationService extends MoonrakerPluginService {
       && offline === this.state.offline
       && filamentOut === this.state.filamentOut
       && printState === this.state.printState
+      && !contactSensorsChanged
     ) {
       return;
     }
@@ -115,6 +130,7 @@ export class MoonrakerNotificationService extends MoonrakerPluginService {
       error,
       offline,
       filamentOut,
+      contactSensors,
     };
 
     this.updateContactSensor(this.completeService, complete);
@@ -124,6 +140,10 @@ export class MoonrakerNotificationService extends MoonrakerPluginService {
     this.updateContactSensor(this.offlineService, offline);
     if (this.filamentService) {
       this.updateContactSensor(this.filamentService, filamentOut);
+    }
+
+    for (const [name, service] of this.customContactServices) {
+      this.updateContactSensor(service, contactSensors[name] ?? false);
     }
 
     if (isTerminalPrintState(printState) && printState !== previousState) {
@@ -159,7 +179,7 @@ export class MoonrakerNotificationService extends MoonrakerPluginService {
       case 'Filament Out':
         return this.state.filamentOut;
       default:
-        return false;
+        return this.state.contactSensors[sensorName] ?? false;
     }
   }
 
