@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Feature } from './feature';
 
 const TemperatureSensorSchema = z.object({
   name: z.string().min(1).max(255),
@@ -12,7 +13,12 @@ const TemperatureSensorSchema = z.object({
 export const PrinterObjectSchema = z.object({
   moonrakerUrl: z.string().url(),
   name: z.string().min(1).max(255),
+  id: z.string().min(1).max(255).optional(),
+  features: z.array(z.nativeEnum(Feature)).optional(),
   notifyCameraToRecordUrl:  z.string().url().optional(),
+  apiKey: z.string().min(1).max(2048).optional(),
+  caCertificatePem: z.string().min(1).max(16384).optional(),
+  autoDetectFeatures: z.boolean().default(true),
   // Features are opt-in, so every feature-specific setting is optional and
   // falls back to a sensible default when the feature is disabled.
   temperatureSensors: z.array(TemperatureSensorSchema).default([]),

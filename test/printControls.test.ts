@@ -22,6 +22,7 @@ const printerConfig: PrinterConfig = {
   maxExtruderHeaterTemp: 300,
   allowCancelPrint: true,
   filamentSwitchSensors: [],
+  autoDetectFeatures: true,
 };
 
 function createTestContext(

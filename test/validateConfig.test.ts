@@ -1,4 +1,4 @@
-import { isUniquePrinterNames } from '../src/validator/validateConfig';
+import { isUniquePrinterIdentifiers, isUniquePrinterNames } from '../src/validator/validateConfig';
 import { PrinterConfig } from '../src/model/config/printerConfig';
 
 function printer(name: string): PrinterConfig {
@@ -10,6 +10,7 @@ function printer(name: string): PrinterConfig {
     maxExtruderHeaterTemp: 300,
     allowCancelPrint: true,
     filamentSwitchSensors: [],
+    autoDetectFeatures: true,
   };
 }
 
@@ -28,5 +29,28 @@ describe('isUniquePrinterNames', () => {
 
   it('returns true for an empty list', () => {
     expect(isUniquePrinterNames([])).toBe(true);
+  });
+});
+
+describe('isUniquePrinterIdentifiers', () => {
+  it('uses the id when present', () => {
+    expect(isUniquePrinterIdentifiers([
+      { ...printer('Printer A'), id: 'a' },
+      { ...printer('Printer B'), id: 'b' },
+    ])).toBe(true);
+  });
+
+  it('falls back to the name when id is absent', () => {
+    expect(isUniquePrinterIdentifiers([
+      printer('Printer A'),
+      printer('Printer B'),
+    ])).toBe(true);
+  });
+
+  it('rejects duplicate ids', () => {
+    expect(isUniquePrinterIdentifiers([
+      { ...printer('Printer A'), id: 'same' },
+      { ...printer('Printer B'), id: 'same' },
+    ])).toBe(false);
   });
 });

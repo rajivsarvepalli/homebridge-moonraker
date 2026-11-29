@@ -22,6 +22,7 @@ function createPrinterConfig(overrides: Partial<PrinterConfig> = {}): PrinterCon
     maxExtruderHeaterTemp: 300,
     allowCancelPrint: true,
     filamentSwitchSensors: [],
+    autoDetectFeatures: true,
     ...overrides,
   };
 }

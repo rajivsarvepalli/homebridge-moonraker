@@ -72,6 +72,11 @@ target the old lightbulb should be updated to use the new switches.
 * `filamentSwitchSensors` is a list of Klipper `filament_switch_sensor` names (with or without the `filament_switch_sensor ` prefix). A Filament Out sensor is created for any configured sensor.
 * The camera recording URL is triggered on cancellation, error, and successful completion.
 * `notifyCameraToRecordUrl` still works with homebridge-camera-ui or any compatible motion/recording endpoint.
+* `id` is an optional stable accessory identity. Set it before renaming a printer so the accessory UUID, scenes, and automations remain stable. If omitted, the printer name is used.
+* `features` can be set per printer to override the global feature list.
+* `autoDetectFeatures` (default `true`) queries Moonraker's loaded printer objects and hides features the printer cannot support. Falls back to the configured features if detection fails.
+* `apiKey` is sent as the `X-Api-Key` header. The websocket is identified with Moonraker after connecting so protected printer objects can be subscribed to.
+* `caCertificatePem` accepts a PEM-encoded CA certificate for printers using a private CA. Certificate validation remains enabled.
 
 ### :package: Installing
 If you are new to Homebridge, please first read the [Homebridge](https://homebridge.io/) [documentation](https://github.com/homebridge/homebridge/wiki) and installation instructions before proceeding.

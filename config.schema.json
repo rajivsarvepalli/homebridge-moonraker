@@ -182,6 +182,50 @@
                 "maxLength": 255
               },
               "description": "Klipper filament_switch_sensor names (with or without the 'filament_switch_sensor ' prefix). A Filament Out contact sensor is created when configured."
+            },
+            "id": {
+              "title": "Stable Printer ID",
+              "type": "string",
+              "description": "Optional stable identifier for this printer. Use it before renaming a printer so HomeKit scenes and automations keep working. Must be unique.",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "features": {
+              "title": "Printer Feature Overrides",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "Bed Thermostat",
+                  "Extruder Thermostat",
+                  "Print Progress",
+                  "Temperature Sensor(s)",
+                  "Print Controls",
+                  "Notifications"
+                ]
+              },
+              "description": "Optional feature list for this printer. When omitted, the global Enabled Features list is used."
+            },
+            "apiKey": {
+              "title": "Moonraker API Key",
+              "type": "string",
+              "description": "Optional Moonraker API key. Sent as the X-Api-Key header and used to authenticate the websocket connection.",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "autoDetectFeatures": {
+              "title": "Auto-Detect Printer Features",
+              "type": "boolean",
+              "default": true,
+              "description": "Query Moonraker for loaded printer objects and hide features the printer does not support. Falls back to configured features if detection fails."
+            },
+            "caCertificatePem": {
+              "title": "Custom CA Certificate (PEM)",
+              "type": "string",
+              "description": "Optional PEM-encoded CA certificate for a printer using a private certificate authority. Certificate validation remains enabled.",
+              "minLength": 1,
+              "maxLength": 16384
             }
           }
         }
