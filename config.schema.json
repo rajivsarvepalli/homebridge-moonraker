@@ -105,7 +105,7 @@
                 "functionBody": "return model.features && model.features.includes('Notifications');"
               },
               "type": "string",
-              "description": "The camera recording url to trigger when a print is canceled or errors (e.g. for homebridge-camera-ui this would typically look like http://localhost:8123/motion?My+Camera+Name)",
+              "description": "The camera recording url to trigger when a print is canceled, errors, or completes successfully (e.g. for homebridge-camera-ui this would typically look like http://localhost:8123/motion?My+Camera+Name)",
               "minLength": 1,
               "maxLength": 1000
             },
@@ -158,6 +158,30 @@
                   }
                 }
               }
+            },
+            "allowCancelPrint": {
+              "title": "Allow Remote Cancel",
+              "condition": {
+                "functionBody": "return model.features && model.features.includes('Print Controls');"
+              },
+              "type": "boolean",
+              "default": true,
+              "description": "Create an explicit Cancel Print switch. It is a momentary action, so it resets after being used. Disable to hide remote cancellation."
+            },
+            "filamentSwitchSensors": {
+              "title": "Filament Switch Sensor(s)",
+              "condition": {
+                "functionBody": "return model.features && model.features.includes('Notifications');"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "default": [],
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "description": "Klipper filament_switch_sensor names (with or without the 'filament_switch_sensor ' prefix). A Filament Out contact sensor is created when configured."
             }
           }
         }

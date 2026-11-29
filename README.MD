@@ -25,8 +25,11 @@ Below is a summary of the accessories/features that homebridge-moonraker provide
 
 * A thermostat for the bed heater.
 * A thermostat for the extruder heater.
-* A humidity sensor representing print progress.
-* A light for print controls.
+* A read-only battery-level accessory for print progress (0-100%).
+* A switch that pauses/resumes the active print.
+* An optional explicit Cancel Print switch (disabled per printer with `allowCancelPrint`).
+* Contact sensors for print complete, print paused, print cancelled, print error, printer offline, and filament out events.
+* A temperature sensor for the chamber.
 
 Multiple printers for a single plugin instance are supported.
 
@@ -40,16 +43,35 @@ Refer to the [:package: Installing](#package-installing) section to understand h
 
 The following features are available via accessories (each one is opted into via the plugin configuration):
 
-* A thermostat for the bed heater - which can control your bed heater
+* A thermostat for the bed heater - which can control your bed heater.
 * A thermostat for the extruder heater - which can control your extruder heater.
-* A humidity sensor representing progress.
+* A read-only print progress accessory - represented as a HomeKit battery percentage.
 * A temperature sensor for the chamber.
-* 2 contact sensors for print canceled or print error occurrences. These sensors can be enabled for notifications inside Apple Home to provide printer errors or cancellations directly to your phone.
-* A light for print controls where the following is true:
-  * Light brightness represents print progress.
-  * Turning the light off pauses the print.
-  * Setting the light brightness to 100% cancels the print (analogous to forcing completion of a print since brightness represents print progress).
+* Contact sensors for print complete, print paused, print cancelled, and print error occurrences. These sensors can be enabled for notifications inside Apple Home to provide printer status changes directly to your phone.
+* A Printer Offline contact sensor so you can automate actions when the printer disconnects.
+* An optional Filament Out contact sensor when you configure `filamentSwitchSensors`.
+* Print controls:
+  * Turning the "Print Controls" switch on resumes a paused print.
+  * Turning it off pauses a printing job.
+  * The separate "Print Controls Cancel" switch cancels a print. It is a momentary action and resets immediately; set `allowCancelPrint` to `false` to hide it entirely.
+  * Changing the print progress accessory does not pause, resume, or cancel a print.
 
+
+### Upgrading from 1.x print controls
+
+Earlier versions exposed print controls as a lightbulb whose brightness represented
+progress, with Off pausing the print and brightness 100% cancelling it.  Those
+overloaded semantics are replaced by separate switches and a read-only progress
+accessory.  The plugin removes the old generated lightbulb and humidity-progress
+services from existing accessories automatically, but existing HomeKit scenes that
+target the old lightbulb should be updated to use the new switches.
+
+### Configuration notes
+
+* `allowCancelPrint` (default `true`) controls whether the explicit Cancel Print switch is created.
+* `filamentSwitchSensors` is a list of Klipper `filament_switch_sensor` names (with or without the `filament_switch_sensor ` prefix). A Filament Out sensor is created for any configured sensor.
+* The camera recording URL is triggered on cancellation, error, and successful completion.
+* `notifyCameraToRecordUrl` still works with homebridge-camera-ui or any compatible motion/recording endpoint.
 
 ### :package: Installing
 If you are new to Homebridge, please first read the [Homebridge](https://homebridge.io/) [documentation](https://github.com/homebridge/homebridge/wiki) and installation instructions before proceeding.

@@ -1,0 +1,235 @@
+import type { Logger } from 'homebridge';
+import { MoonrakerClient, WebsocketEvent } from 'moonraker-client';
+import { PrinterConfig } from '../model/config/printerConfig';
+import {
+  initialPrinterState,
+  normalizePrintState,
+  PrinterStateSnapshot,
+  PrintState,
+} from '../model/printerState';
+import {
+  getPrinterObject,
+  getPrinterObjectStatus,
+  PrinterObjectNotification,
+} from '../model/printerObjectNotification';
+
+export type PrinterStateListener = (state: PrinterStateSnapshot) => void;
+
+export function filamentSwitchObjectName(sensorName: string): string {
+  const trimmed = sensorName.trim();
+  return trimmed.startsWith('filament_switch_sensor ')
+    ? trimmed
+    : `filament_switch_sensor ${trimmed}`;
+}
+
+export function temperatureSensorObjectName(sensorName: string): string {
+  const trimmed = sensorName.trim();
+  return trimmed.startsWith('temperature_sensor ')
+    ? trimmed
+    : `temperature_sensor ${trimmed}`;
+}
+
+/**
+ * Owns the single websocket subscription for a printer and shares an immutable
+ * snapshot with every HomeKit service.  Keeping this in one place avoids five
+ * independent subscriptions per printer and makes state transitions consistent.
+ */
+export class PrinterStateService {
+  private readonly listeners = new Set<PrinterStateListener>();
+  private readonly unsubscribe: () => void;
+  private state = initialPrinterState();
+
+  constructor(
+    private readonly log: Logger,
+    private readonly device: MoonrakerClient,
+    private readonly config: PrinterConfig,
+  ) {
+    const subscriptions: Record<string, string[]> = {
+      print_stats: ['state', 'filename', 'total_duration', 'print_duration', 'filament_used'],
+      display_status: ['progress', 'message'],
+      heater_bed: ['temperature', 'target'],
+      extruder: ['temperature', 'target'],
+    };
+
+    for (const sensor of config.temperatureSensors) {
+      subscriptions[temperatureSensorObjectName(sensor.moonrakerName)] = ['temperature'];
+    }
+
+    for (const sensorName of config.filamentSwitchSensors) {
+      subscriptions[filamentSwitchObjectName(sensorName)] = ['filament_detected'];
+    }
+
+    this.unsubscribe = device.subscribeToPrinterObjectStatusWithListener(
+      subscriptions,
+      this.handleNotification.bind(this),
+    );
+
+    device.websocketClient?.addEventListener?.(WebsocketEvent.open, this.handleOpen.bind(this));
+    device.websocketClient?.addEventListener?.(WebsocketEvent.close, this.handleClose.bind(this));
+  }
+
+  get snapshot(): PrinterStateSnapshot {
+    return this.state;
+  }
+
+  subscribe(listener: PrinterStateListener): () => void {
+    this.listeners.add(listener);
+    try {
+      listener(this.state);
+    } catch (error) {
+      this.log.debug('Printer state listener failed: %O', error);
+    }
+
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  close(): void {
+    this.unsubscribe();
+    this.listeners.clear();
+  }
+
+  private handleOpen(): void {
+    this.update({
+      ...this.state,
+      online: true,
+    });
+  }
+
+  private handleClose(): void {
+    this.update({
+      ...this.state,
+      online: false,
+    });
+  }
+
+  private handleNotification(event: PrinterObjectNotification): void {
+    const status = getPrinterObjectStatus(event);
+    if (!status) {
+      return;
+    }
+
+    const patch: Partial<PrinterStateSnapshot> = {
+      online: true,
+    };
+
+    if (status.print_stats) {
+      if (status.print_stats.state !== undefined) {
+        patch.printState = normalizePrintState(status.print_stats.state);
+      }
+      if (status.print_stats.filename !== undefined) {
+        patch.filename = status.print_stats.filename;
+      }
+      if (typeof status.print_stats.total_duration === 'number') {
+        patch.totalDuration = status.print_stats.total_duration;
+      }
+      if (typeof status.print_stats.print_duration === 'number') {
+        patch.printDuration = status.print_stats.print_duration;
+      }
+      if (typeof status.print_stats.filament_used === 'number') {
+        patch.filamentUsed = status.print_stats.filament_used;
+      }
+      if (status.print_stats.message !== undefined) {
+        patch.message = status.print_stats.message;
+      }
+    }
+
+    if (status.display_status) {
+      if (typeof status.display_status.progress === 'number') {
+        patch.progress = clampProgress(status.display_status.progress);
+      }
+      if (status.display_status.message !== undefined) {
+        patch.message = status.display_status.message;
+      }
+    }
+
+    const bed = status.heater_bed;
+    if (bed && (typeof bed.temperature === 'number' || typeof bed.target === 'number')) {
+      patch.bedHeater = {
+        ...this.state.bedHeater,
+        currentTemperature: typeof bed.temperature === 'number'
+          ? bed.temperature : this.state.bedHeater.currentTemperature,
+        targetTemperature: typeof bed.target === 'number'
+          ? bed.target : this.state.bedHeater.targetTemperature,
+      };
+    }
+
+    const extruder = status.extruder;
+    if (extruder && (typeof extruder.temperature === 'number' || typeof extruder.target === 'number')) {
+      patch.extruder = {
+        ...this.state.extruder,
+        currentTemperature: typeof extruder.temperature === 'number'
+          ? extruder.temperature : this.state.extruder.currentTemperature,
+        targetTemperature: typeof extruder.target === 'number'
+          ? extruder.target : this.state.extruder.targetTemperature,
+      };
+    }
+
+    if (this.config.temperatureSensors.length > 0) {
+      const temperatures = { ...this.state.temperatureSensors };
+      let updated = false;
+      for (const sensor of this.config.temperatureSensors) {
+        const value = getPrinterObject(
+          status,
+          temperatureSensorObjectName(sensor.moonrakerName),
+        )?.temperature;
+        if (typeof value === 'number') {
+          temperatures[sensor.moonrakerName] = value;
+          updated = true;
+        }
+      }
+      if (updated) {
+        patch.temperatureSensors = temperatures;
+      }
+    }
+
+    if (this.config.filamentSwitchSensors.length > 0) {
+      const filamentSensors = { ...this.state.filamentSwitchSensors };
+      let updated = false;
+      for (const sensorName of this.config.filamentSwitchSensors) {
+        const value = getPrinterObject(
+          status,
+          filamentSwitchObjectName(sensorName),
+        )?.filament_detected;
+        if (typeof value === 'boolean') {
+          filamentSensors[sensorName] = value;
+          updated = true;
+        }
+      }
+
+      if (updated) {
+        patch.filamentSwitchSensors = filamentSensors;
+        patch.filamentOut = Object.values(filamentSensors).some(detected => !detected);
+      }
+    }
+
+    this.update({
+      ...this.state,
+      ...patch,
+    });
+  }
+
+  private update(nextState: PrinterStateSnapshot): void {
+    this.state = nextState;
+    for (const listener of Array.from(this.listeners)) {
+      try {
+        listener(this.state);
+      } catch (error) {
+        this.log.debug('Printer state listener failed: %O', error);
+      }
+    }
+  }
+}
+
+function clampProgress(progress: number): number {
+  if (!Number.isFinite(progress)) {
+    return 0;
+  }
+
+  return Math.min(1, Math.max(0, progress));
+}
+
+export function isPrintStateActive(state: PrintState): boolean {
+  return state === 'printing' || state === 'paused';
+}

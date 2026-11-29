@@ -8,6 +8,9 @@ import {
   Service,
   createLogger,
   createMockAccessory,
+  createMockPrinterState,
+  characteristicValue,
+  MockPrinterState,
 } from './mocks';
 
 const printerConfig: PrinterConfig = {
@@ -23,11 +26,14 @@ const printerConfig: PrinterConfig = {
   ],
   maxBedHeaterTemp: 120,
   maxExtruderHeaterTemp: 300,
+  allowCancelPrint: true,
+  filamentSwitchSensors: [],
 };
 
 function createTestContext(): {
   context: MoonrakerPluginServiceContext;
   device: { getTemperatureForSensor: jest.Mock };
+  state: MockPrinterState;
   services: ReturnType<typeof createMockAccessory>['services'];
 } {
   const { accessory, services } = createMockAccessory();
@@ -35,6 +41,7 @@ function createTestContext(): {
   const device = {
     getTemperatureForSensor: jest.fn().mockResolvedValue(50),
   };
+  const state = createMockPrinterState();
 
   const context = {
     log: createLogger(),
@@ -42,10 +49,11 @@ function createTestContext(): {
     accessory,
     features: [],
     device: device as unknown as MoonrakerClient,
+    printerState: state as never,
     platform: { Service, Characteristic },
   } as unknown as MoonrakerPluginServiceContext;
 
-  return { context, device, services };
+  return { context, device, state, services };
 }
 
 describe('MoonrakerTemperatureService', () => {
@@ -96,5 +104,14 @@ describe('MoonrakerTemperatureService', () => {
     const service = new MoonrakerTemperatureService(context);
 
     expect(await service.handleCurrentTemperatureGet('chamber', 0, 100)).toBe(0);
+  });
+
+  it('updates the sensor in real time from shared state', () => {
+    const { context, state, services } = createTestContext();
+    new MoonrakerTemperatureService(context);
+
+    state.update({ temperatureSensors: { chamber: 150 } });
+
+    expect(characteristicValue(services[0], Characteristic.CurrentTemperature)).toBe(100);
   });
 });

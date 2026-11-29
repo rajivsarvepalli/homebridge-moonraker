@@ -21,6 +21,8 @@ export const PrinterObjectSchema = z.object({
   serialNumber: z.string().min(1).max(255).optional(),
   maxBedHeaterTemp: z.number().gt(1).lt(500).int().default(120),
   maxExtruderHeaterTemp: z.number().gt(1).lt(1000).int().default(300),
+  allowCancelPrint: z.boolean().default(true),
+  filamentSwitchSensors: z.array(z.string().min(1).max(255)).default([]),
 });
 
 export type PrinterConfig = z.infer<typeof PrinterObjectSchema>;

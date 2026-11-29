@@ -1,57 +1,45 @@
 import { Service, Characteristic } from 'homebridge';
 import { MoonrakerPluginServiceContext } from '../model/serviceContext';
 import { MoonrakerPluginService } from './moonrakerPluginService';
-import { handleError } from '../util/exceptionHandler';
 import { clamp } from '../util/math';
-import { getPrinterObjectStatus, PrinterObjectNotification } from '../model/printerObjectNotification';
 
 /**
- * Exposes print progress to HomeKit.
+ * Exposes print progress as a read-only HomeKit battery percentage.
  *
- * A Battery service is used because it supports a 0-100 percentage, and a
- * Humidity sensor mirrors the same progress. HomeKit will poll on demand but
- * progress notifications are pushed over the websocket for real-time updates.
+ * A Battery service is used because HomeKit has no generic 0-100 percentage
+ * characteristic.  The name clearly identifies it as print progress, and the
+ * service has no writable "cancel" or "pause" semantics.  Progress arrives
+ * through the shared websocket state service, so no extra polling or duplicate
+ * subscriptions are needed.
  */
 export class MoonrakerProgressService extends MoonrakerPluginService {
   public service: Service;
   Characteristic: typeof Characteristic;
 
-  private readonly humidityService: Service;
-
   constructor(private readonly name: string, context: MoonrakerPluginServiceContext) {
     super(context);
 
-    const { device, accessory, platform } = context;
+    const { accessory, platform, printerState } = context;
     this.Characteristic = platform.Characteristic;
+
     const batteryService = accessory.getService(name)
-          || accessory.addService(platform.Service.Battery, name, name);
+      || accessory.addService(platform.Service.Battery, name, name);
 
     batteryService.getCharacteristic(this.Characteristic.Name)
       .onGet(this.handleNameGet.bind(this));
-
     batteryService.getCharacteristic(this.Characteristic.BatteryLevel)
       .onGet(this.handleCurrentPrintProgressGet.bind(this));
-
     batteryService.getCharacteristic(this.Characteristic.StatusLowBattery)
-      .onGet(this.handleStatusLowBatteryGet.bind(this));
+      .onGet(() => this.Characteristic.StatusLowBattery.BATTERY_LEVEL_NORMAL);
 
     this.service = batteryService;
 
-    const humidityProgressName = name + ' Humidity Sensor';
-    const humidityService = accessory.getService(humidityProgressName)
-          || accessory.addService(platform.Service.HumiditySensor, humidityProgressName, humidityProgressName);
-    humidityService.getCharacteristic(this.Characteristic.Name)
-      .onGet(() => humidityProgressName);
-    humidityService.getCharacteristic(this.Characteristic.CurrentRelativeHumidity)
-      .onGet(this.handleCurrentPrintProgressGet.bind(this));
-
-    this.humidityService = humidityService;
-
-    device.subscribeToPrinterObjectStatusWithListener(
-      {
-        display_status: ['progress'],
-      }, this.handleProgressNotification.bind(this),
-    );
+    printerState.subscribe(state => {
+      this.service.updateCharacteristic(
+        this.Characteristic.BatteryLevel,
+        this.toPercentage(state.progress),
+      );
+    });
   }
 
   async handleNameGet() {
@@ -59,41 +47,17 @@ export class MoonrakerProgressService extends MoonrakerPluginService {
   }
 
   /**
-   * Handle requests to get the current value of the "Battery Level" characteristic
+   * Returns the current print progress as a 0-100 percentage.
    */
-  async handleCurrentPrintProgressGet() {
-    this.context.log.debug('Triggered GET CurrentPrintProgress');
-
-    const progress = await this.context.device.getPrintProgress()
-      .catch(handleError(this.context.log, this.context.config.moonrakerUrl, undefined));
-
-    return this.toPercentage(progress);
-  }
-
-  /**
-   * Handle requests to get the "status low battery" characteristic
-   */
-  handleStatusLowBatteryGet() {
-    return this.Characteristic.StatusLowBattery.BATTERY_LEVEL_NORMAL;
-  }
-
-  private handleProgressNotification(event: PrinterObjectNotification) {
-    this.context.log.debug('Handle progress update event: %O', event);
-
-    const progress = getPrinterObjectStatus(event)?.display_status?.progress;
-    if (progress === undefined) {
-      return;
-    }
-
-    this.updateProgress(this.toPercentage(progress));
-  }
-
-  private updateProgress(percentage: number) {
-    this.service.updateCharacteristic(this.Characteristic.BatteryLevel, percentage);
-    this.humidityService.updateCharacteristic(this.Characteristic.CurrentRelativeHumidity, percentage);
+  async handleCurrentPrintProgressGet(): Promise<number> {
+    return this.toPercentage(this.context.printerState.snapshot.progress);
   }
 
   private toPercentage(progress: number | undefined): number {
-    return clamp(Math.round((progress ?? 0) * 100), 0, 100);
+    if (progress === undefined || !Number.isFinite(progress)) {
+      return 0;
+    }
+
+    return clamp(Math.round(progress * 100), 0, 100);
   }
 }

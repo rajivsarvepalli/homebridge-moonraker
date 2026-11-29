@@ -3,14 +3,13 @@ import type { MoonrakerClient } from 'moonraker-client';
 import { PrinterConfig } from '../src/model/config/printerConfig';
 import { MoonrakerPluginServiceContext } from '../src/model/serviceContext';
 import { MoonrakerProgressService } from '../src/handler/moonrakerProgressSensor';
-import type { PrinterObjectNotification } from '../src/model/printerObjectNotification';
 import {
   Characteristic,
   Service,
   createLogger,
   createMockAccessory,
+  createMockPrinterState,
   characteristicValue,
-  printerObjectListener as getPrinterObjectListener,
 } from './mocks';
 
 const printerConfig: PrinterConfig = {
@@ -19,53 +18,40 @@ const printerConfig: PrinterConfig = {
   temperatureSensors: [],
   maxBedHeaterTemp: 120,
   maxExtruderHeaterTemp: 300,
+  allowCancelPrint: true,
+  filamentSwitchSensors: [],
 };
 
 function createTestContext(): {
   context: MoonrakerPluginServiceContext;
-  device: {
-    subscribeToPrinterObjectStatusWithListener: jest.Mock;
-    getPrintProgress: jest.Mock;
-  };
+  state: ReturnType<typeof createMockPrinterState>;
   services: ReturnType<typeof createMockAccessory>['services'];
-  printerObjectListener: () => (event: PrinterObjectNotification) => void;
 } {
   const { accessory, services } = createMockAccessory();
-
-  const device = {
-    subscribeToPrinterObjectStatusWithListener: jest.fn(),
-    getPrintProgress: jest.fn().mockResolvedValue(0.5),
-  };
+  const state = createMockPrinterState({ progress: 0.5 });
 
   const context = {
     log: createLogger(),
     config: printerConfig,
     accessory,
     features: [],
-    device: device as unknown as MoonrakerClient,
+    device: {} as unknown as MoonrakerClient,
+    printerState: state as never,
     platform: { Service, Characteristic },
   } as unknown as MoonrakerPluginServiceContext;
 
-  return {
-    context,
-    device,
-    services,
-    printerObjectListener: () => getPrinterObjectListener(device),
-  };
+  return { context, state, services };
 }
 
 describe('MoonrakerProgressService', () => {
-  it('creates battery and humidity services and subscribes to progress', () => {
-    const { context, device, services } = createTestContext();
+  it('creates a single read-only battery service', () => {
+    const { context, state, services } = createTestContext();
     new MoonrakerProgressService('Print Progress', context);
 
+    expect(services).toHaveLength(1);
     expect(services[0].serviceClass).toBe(Service.Battery);
-    expect(services[1].serviceClass).toBe(Service.HumiditySensor);
-    expect(services[1].name).toBe('Print Progress Humidity Sensor');
-    expect(device.subscribeToPrinterObjectStatusWithListener).toHaveBeenCalledWith(
-      { display_status: ['progress'] },
-      expect.any(Function),
-    );
+    expect(services[0].name).toBe('Print Progress');
+    expect(state.subscribe).toHaveBeenCalledWith(expect.any(Function));
   });
 
   it('reports progress as a percentage', async () => {
@@ -76,31 +62,27 @@ describe('MoonrakerProgressService', () => {
   });
 
   it('clamps progress to the 0-100 range', async () => {
-    const { context, device } = createTestContext();
-    device.getPrintProgress.mockResolvedValue(1.5);
+    const { context, state } = createTestContext();
+    state.update({ progress: 1.5 });
     const service = new MoonrakerProgressService('Print Progress', context);
 
     expect(await service.handleCurrentPrintProgressGet()).toBe(100);
   });
 
   it('returns zero when progress is unavailable', async () => {
-    const { context, device } = createTestContext();
-    device.getPrintProgress.mockResolvedValue(undefined);
+    const { context, state } = createTestContext();
+    state.update({ progress: Number.NaN });
     const service = new MoonrakerProgressService('Print Progress', context);
 
     expect(await service.handleCurrentPrintProgressGet()).toBe(0);
   });
 
-  it('updates both services from progress notifications', () => {
-    const { context, services, printerObjectListener } = createTestContext();
+  it('updates the battery level from state notifications', () => {
+    const { context, state, services } = createTestContext();
     new MoonrakerProgressService('Print Progress', context);
 
-    printerObjectListener()({
-      eventTime: 1,
-      objectNotification: { display_status: { progress: 0.75 } },
-    });
+    state.update({ progress: 0.75 });
 
     expect(characteristicValue(services[0], Characteristic.BatteryLevel)).toBe(75);
-    expect(characteristicValue(services[1], Characteristic.CurrentRelativeHumidity)).toBe(75);
   });
 });

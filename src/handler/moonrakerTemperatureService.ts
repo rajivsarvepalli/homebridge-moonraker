@@ -12,12 +12,12 @@ export class MoonrakerTemperatureService extends MoonrakerPluginService {
   constructor(context: MoonrakerPluginServiceContext) {
     super(context);
 
-    const { accessory, platform } = context;
+    const { accessory, platform, printerState } = context;
     this.Characteristic = platform.Characteristic;
 
-    for (const {name, minTemp, maxTemp, moonrakerName} of context.config.temperatureSensors) {
+    const services = context.config.temperatureSensors.map(({name, minTemp, maxTemp, moonrakerName}) => {
       const service = accessory.getService(name)
-      || accessory.addService(platform.Service.TemperatureSensor, name, name);
+        || accessory.addService(platform.Service.TemperatureSensor, name, name);
 
       service.getCharacteristic(this.Characteristic.Name)
         .onGet(this.handleNameGet.bind(this, name));
@@ -28,7 +28,21 @@ export class MoonrakerTemperatureService extends MoonrakerPluginService {
           maxValue: maxTemp,
         })
         .onGet(this.handleCurrentTemperatureGet.bind(this, moonrakerName, minTemp, maxTemp));
-    }
+
+      return { service, minTemp, maxTemp, moonrakerName };
+    });
+
+    printerState.subscribe(state => {
+      for (const { service, minTemp, maxTemp, moonrakerName } of services) {
+        const temperature = state.temperatureSensors[moonrakerName];
+        if (typeof temperature === 'number') {
+          service.updateCharacteristic(
+            this.Characteristic.CurrentTemperature,
+            clamp(temperature, minTemp, maxTemp),
+          );
+        }
+      }
+    });
 
     this.service = undefined;
   }

@@ -3,14 +3,14 @@ import type { MoonrakerClient } from 'moonraker-client';
 import { PrinterConfig } from '../src/model/config/printerConfig';
 import { MoonrakerPluginServiceContext } from '../src/model/serviceContext';
 import { MoonrakerThermostatService, ThermostatType } from '../src/handler/moonrakerThermostatService';
-import type { PrinterObjectNotification } from '../src/model/printerObjectNotification';
 import {
   Characteristic,
   Service,
   createLogger,
   createMockAccessory,
   characteristicValue,
-  printerObjectListener as getPrinterObjectListener,
+  createMockPrinterState,
+  MockPrinterState,
   MockService,
 } from './mocks';
 
@@ -20,29 +20,30 @@ const printerConfig: PrinterConfig = {
   temperatureSensors: [],
   maxBedHeaterTemp: 120,
   maxExtruderHeaterTemp: 300,
+  allowCancelPrint: true,
+  filamentSwitchSensors: [],
 };
 
 interface ThermostatTestContext {
   context: MoonrakerPluginServiceContext;
   device: {
-    subscribeToPrinterObjectStatusWithListener: jest.Mock;
     getOctoprintPrinterData: jest.Mock;
     setBedTemperature: jest.Mock;
     setExtruderTemperature: jest.Mock;
   };
+  printerState: MockPrinterState;
   thermostatService: () => MockService;
-  printerObjectListener: () => (event: PrinterObjectNotification) => void;
 }
 
 function createTestContext(config: PrinterConfig = printerConfig): ThermostatTestContext {
   const { accessory, services } = createMockAccessory();
 
   const device = {
-    subscribeToPrinterObjectStatusWithListener: jest.fn(),
     getOctoprintPrinterData: jest.fn().mockResolvedValue(undefined),
     setBedTemperature: jest.fn().mockResolvedValue(true),
     setExtruderTemperature: jest.fn().mockResolvedValue(true),
   };
+  const printerState = createMockPrinterState();
 
   const platform = {
     Service,
@@ -55,27 +56,25 @@ function createTestContext(config: PrinterConfig = printerConfig): ThermostatTes
     accessory,
     features: [],
     device: device as unknown as MoonrakerClient,
+    printerState: printerState as never,
     platform,
   } as unknown as MoonrakerPluginServiceContext;
 
   return {
     context,
     device,
+    printerState,
     thermostatService: () => services[0],
-    printerObjectListener: () => getPrinterObjectListener(device),
   };
 }
 
 describe('MoonrakerThermostatService', () => {
   describe('bed heater', () => {
-    it('subscribes to the heater_bed target and temperature', () => {
-      const { context, device } = createTestContext();
+    it('subscribes to the shared printer state', () => {
+      const { context } = createTestContext();
       new MoonrakerThermostatService(ThermostatType.BedHeater, 'Bed Thermostat', context);
 
-      expect(device.subscribeToPrinterObjectStatusWithListener).toHaveBeenCalledWith(
-        { heater_bed: ['target', 'temperature'] },
-        expect.any(Function),
-      );
+      expect(context.printerState.subscribe).toHaveBeenCalledWith(expect.any(Function));
     });
 
     it('reports the current and target temperature from OctoPrint data', async () => {
@@ -143,15 +142,12 @@ describe('MoonrakerThermostatService', () => {
     });
 
     it('updates characteristics when a printer object notification arrives', () => {
-      const { context, thermostatService, printerObjectListener } = createTestContext();
+      const { context, printerState, thermostatService } = createTestContext();
       new MoonrakerThermostatService(
         ThermostatType.BedHeater, 'Bed Thermostat', context);
 
-      printerObjectListener()({
-        eventTime: 1,
-        objectNotification: {
-          heater_bed: { target: 85, temperature: 80 },
-        },
+      printerState.update({
+        bedHeater: { targetTemperature: 85, currentTemperature: 80 },
       });
 
       expect(characteristicValue(thermostatService(), Characteristic.TargetTemperature)).toBe(85);
@@ -164,14 +160,11 @@ describe('MoonrakerThermostatService', () => {
   });
 
   describe('extruder heater', () => {
-    it('subscribes to the extruder target and temperature', () => {
-      const { context, device } = createTestContext();
+    it('subscribes to the shared printer state', () => {
+      const { context } = createTestContext();
       new MoonrakerThermostatService(ThermostatType.Extruder, 'Extruder Thermostat', context);
 
-      expect(device.subscribeToPrinterObjectStatusWithListener).toHaveBeenCalledWith(
-        { extruder: ['target', 'temperature'] },
-        expect.any(Function),
-      );
+      expect(context.printerState.subscribe).toHaveBeenCalledWith(expect.any(Function));
     });
 
     it('reads tool0 temperatures and applies extruder temperature', async () => {

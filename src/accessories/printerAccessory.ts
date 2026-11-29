@@ -10,6 +10,7 @@ import { MoonrakerProgressService } from '../handler/moonrakerProgressSensor';
 import { MoonrakerPrintControlsService } from '../handler/moonrakerPrintControls';
 import { MoonrakerNotificationService } from '../handler/moonrakerNotificationService';
 import { MoonrakerTemperatureService } from '../handler/moonrakerTemperatureService';
+import { PrinterStateService } from '../handler/printerStateService';
 
 export class MoonrakerPrinterAccessory {
   services: MoonrakerPluginService[] = [];
@@ -30,13 +31,18 @@ export class MoonrakerPrinterAccessory {
       .setCharacteristic(this.platform.Characteristic.Model, config.model ?? '3d Printer')
       .setCharacteristic(this.platform.Characteristic.SerialNumber, config.serialNumber ?? 'Unknown');
 
+    this.removeLegacyServices();
+
+    const printerState = new PrinterStateService(this.log, this.device, this.config);
+
     const context: MoonrakerPluginServiceContext = {
       log: this.log,
       accessory: this.accessory,
       config: this.config,
       features: this.features,
       device: this.device,
-      platform: platform,
+      platform: this.platform,
+      printerState,
     };
 
     if (this.hasFeature(Feature.BedThermostat)) {
@@ -66,5 +72,22 @@ export class MoonrakerPrinterAccessory {
 
   private hasFeature(feature: Feature) {
     return this.features.includes(feature);
+  }
+
+  /**
+   * Removes services from older plugin versions that were replaced by the
+   * split progress/control model.  Accessories are cached by Homebridge, so
+   * without this cleanup users would keep seeing stale, unmanaged services.
+   */
+  private removeLegacyServices() {
+    const legacyLight = this.accessory.getService('Print Controls');
+    if (legacyLight?.testCharacteristic(this.platform.Characteristic.Brightness)) {
+      this.accessory.removeService(legacyLight);
+    }
+
+    const legacyHumidity = this.accessory.getService('Print Progress Humidity Sensor');
+    if (legacyHumidity?.testCharacteristic(this.platform.Characteristic.CurrentRelativeHumidity)) {
+      this.accessory.removeService(legacyHumidity);
+    }
   }
 }

@@ -1,4 +1,5 @@
 import type { Logger, PlatformAccessory } from 'homebridge';
+import { initialPrinterState, PrinterStateSnapshot } from '../src/model/printerState';
 
 export const Characteristic = {
   Name: 'Name',
@@ -39,6 +40,7 @@ export const Service = {
   Battery: 'Battery',
   HumiditySensor: 'HumiditySensor',
   Lightbulb: 'Lightbulb',
+  Switch: 'Switch',
   TemperatureSensor: 'TemperatureSensor',
   AccessoryInformation: 'AccessoryInformation',
 };
@@ -57,6 +59,7 @@ export interface MockService {
   getCharacteristic: jest.Mock;
   updateCharacteristic: jest.Mock;
   setCharacteristic: jest.Mock;
+  testCharacteristic: jest.Mock;
   characteristics: Map<unknown, MockCharacteristic>;
 }
 
@@ -66,6 +69,7 @@ export function createMockService(): MockService {
     getCharacteristic: jest.fn(),
     updateCharacteristic: jest.fn(),
     setCharacteristic: jest.fn(),
+    testCharacteristic: jest.fn(),
   };
 
   service.setCharacteristic = jest.fn((characteristic: unknown, value: unknown) => {
@@ -95,6 +99,12 @@ export function createMockService(): MockService {
     service.getCharacteristic(characteristic).value = value;
   });
 
+  service.testCharacteristic = jest.fn((characteristic: unknown) => {
+    return (service.serviceClass === Service.Lightbulb && characteristic === Characteristic.Brightness)
+      || (service.serviceClass === Service.HumiditySensor
+        && characteristic === Characteristic.CurrentRelativeHumidity);
+  });
+
   return service;
 }
 
@@ -110,6 +120,7 @@ export function createMockAccessory(displayName = 'Mock Accessory', uuid = 'mock
   const accessory = {
     displayName,
     UUID: uuid,
+    services,
     getService: jest.fn((name: string) => servicesByName.get(name)),
     addService: jest.fn((serviceClass: unknown, name?: string) => {
       const service = createMockService();
@@ -121,9 +132,56 @@ export function createMockAccessory(displayName = 'Mock Accessory', uuid = 'mock
       }
       return service;
     }),
+    removeService: jest.fn((service: MockService) => {
+      const index = services.indexOf(service);
+      if (index >= 0) {
+        services.splice(index, 1);
+      }
+      if (service.name) {
+        servicesByName.delete(service.name);
+      }
+    }),
   } as unknown as PlatformAccessory;
 
   return { accessory, services };
+}
+
+export interface MockPrinterState {
+  snapshot: PrinterStateSnapshot;
+  update: (patch: Partial<PrinterStateSnapshot>) => void;
+  subscribe: jest.Mock;
+}
+
+export function createMockPrinterState(
+  initial: Partial<PrinterStateSnapshot> = {},
+): MockPrinterState {
+  let state: PrinterStateSnapshot = {
+    ...initialPrinterState(),
+    ...initial,
+  };
+  const listeners = new Set<(next: PrinterStateSnapshot) => void>();
+
+  const mock: MockPrinterState = {
+    get snapshot() {
+      return state;
+    },
+    update(patch: Partial<PrinterStateSnapshot>) {
+      state = {
+        ...state,
+        ...patch,
+      };
+      for (const listener of Array.from(listeners)) {
+        listener(state);
+      }
+    },
+    subscribe: jest.fn((listener: (next: PrinterStateSnapshot) => void) => {
+      listeners.add(listener);
+      listener(state);
+      return () => listeners.delete(listener);
+    }),
+  };
+
+  return mock;
 }
 
 export function createLogger(): Logger {
