@@ -13,6 +13,7 @@ function printer(name: string): PrinterConfig {
     filamentSwitchSensors: [],
     contactSensors: [],
     preheatPresets: [],
+    humiditySensors: [],
     printJobs: [],
     maxChamberHeaterTemp: 100,
     autoDetectFeatures: true,

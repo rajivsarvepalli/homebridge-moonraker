@@ -25,6 +25,7 @@ function createPrinterConfig(overrides: Partial<PrinterConfig> = {}): PrinterCon
     filamentSwitchSensors: [],
     contactSensors: [],
     preheatPresets: [],
+    humiditySensors: [],
     printJobs: [],
     maxChamberHeaterTemp: 100,
     autoDetectFeatures: true,
@@ -167,6 +168,29 @@ describe('MoonrakerPrinterAccessory', () => {
 
     expect(services.map(service => service.name)).not.toContain('Print Controls');
     expect(services.map(service => service.name)).not.toContain('Print Progress Humidity Sensor');
+  });
+
+  it('creates humidity sensors when configured', () => {
+    const { accessory, services } = createMockAccessory();
+    new MoonrakerPrinterAccessory(
+      createPlatform(accessory),
+      accessory,
+      createLogger(),
+      createPrinterConfig({
+        humiditySensors: [{
+          name: 'Chamber Humidity',
+          moonrakerName: 'bme280 chamber',
+          field: 'humidity',
+        }],
+      }),
+      [Feature.HumiditySensors],
+      createDevice(),
+    );
+
+    expect(services.map(service => service.serviceClass)).toEqual([
+      Service.AccessoryInformation,
+      Service.HumiditySensor,
+    ]);
   });
 
   it('does not create feature services when no features are enabled', () => {

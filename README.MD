@@ -36,6 +36,7 @@ Below is a summary of the accessories/features that homebridge-moonraker provide
 * Custom contact sensors for additional Klipper binary objects, such as an enclosure door.
 * An optional Nozzle Maintenance accessory when `nozzleLifetimeHours` is configured.
 * A temperature sensor for the chamber.
+* Optional humidity sensors when `humiditySensors` is configured.
 
 Multiple printers for a single plugin instance are supported.
 
@@ -54,6 +55,7 @@ The following features are available via accessories (each one is opted into via
 * An optional chamber heater thermostat when `chamberHeaterName` is configured.
 * A read-only print progress accessory - represented as a HomeKit battery percentage.
 * A temperature sensor for the chamber.
+* Optional humidity sensors when `humiditySensors` is configured.
 * Contact sensors for print complete, print paused, print cancelled, and print error occurrences. These sensors can be enabled for notifications inside Apple Home to provide printer status changes directly to your phone.
 * A Printer Offline contact sensor so you can automate actions when the printer disconnects.
 * An optional Filament Out contact sensor when you configure `filamentSwitchSensors`.
@@ -93,6 +95,7 @@ target the old lightbulb should be updated to use the new switches.
 * `enableEmergencyStop` (default `false`) creates the Emergency Stop switch. Use with care.
 * `chamberHeaterName` and `maxChamberHeaterTemp` configure a chamber heater for preheat presets and thermostat control.
 * `contactSensors` supports additional binary Klipper objects as HomeKit contact sensors. For example, `{ "name": "Enclosure Door", "moonrakerObject": "filament_switch_sensor door", "field": "filament_detected", "activeWhenTrue": false }`.
+* `humiditySensors` exposes Klipper humidity objects as HomeKit HumiditySensors, for example `{ "name": "Chamber Humidity", "moonrakerName": "bme280 chamber" }`.
 * `nozzleLifetimeHours` enables a Nozzle Maintenance FilterMaintenance accessory. Completed print time is accumulated and persisted in Homebridge storage; use the HomeKit reset action to start a fresh interval.
 
 ### :link: Shortcuts webhook

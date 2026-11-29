@@ -25,6 +25,7 @@ const printerConfig: PrinterConfig = {
   filamentSwitchSensors: [],
   contactSensors: [],
   preheatPresets: [],
+  humiditySensors: [],
   printJobs: [],
   maxChamberHeaterTemp: 100,
   autoDetectFeatures: true,

@@ -20,6 +20,7 @@ const printerConfig: PrinterConfig = {
   contactSensors: [],
   maxChamberHeaterTemp: 100,
   autoDetectFeatures: true,
+  humiditySensors: [],
   preheatPresets: [
     { name: 'PLA', bedTemperature: 65, extruderTemperature: 210 },
   ],

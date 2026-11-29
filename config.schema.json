@@ -28,7 +28,8 @@
             "Notifications",
             "Preheat Presets",
             "Print Jobs",
-            "Chamber Thermostat"
+            "Chamber Thermostat",
+            "Humidity Sensor(s)"
           ]
         }
       },
@@ -208,7 +209,8 @@
                   "Notifications",
                   "Preheat Presets",
                   "Print Jobs",
-                  "Chamber Thermostat"
+                  "Chamber Thermostat",
+                  "Humidity Sensor(s)"
                 ]
               },
               "description": "Optional feature list for this printer. When omitted, the global Enabled Features list is used."
@@ -367,6 +369,41 @@
               "minimum": 0.1,
               "maximum": 100000,
               "description": "Optional nozzle maintenance lifetime. The plugin accumulates completed print time and exposes remaining nozzle life as a FilterMaintenance accessory."
+            },
+            "humiditySensors": {
+              "title": "Humidity Sensor(s)",
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Humidity Sensor Name",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "moonrakerName": {
+                    "type": "string",
+                    "title": "Moonraker Object",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Klipper humidity object, for example bme280 chamber."
+                  },
+                  "field": {
+                    "type": "string",
+                    "title": "Object Field",
+                    "default": "humidity",
+                    "minLength": 1,
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "name",
+                  "moonrakerName"
+                ]
+              },
+              "description": "Optional humidity sensors exposed to HomeKit."
             }
           }
         }
