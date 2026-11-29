@@ -13,6 +13,8 @@ describe('PrinterObjectSchema', () => {
     expect(printer.temperatureSensors).toEqual([]);
     expect(printer.maxBedHeaterTemp).toBe(120);
     expect(printer.maxExtruderHeaterTemp).toBe(300);
+    expect(printer.allowCancelPrint).toBe(true);
+    expect(printer.filamentSwitchSensors).toEqual([]);
   });
 
   it('accepts valid temperature sensors', () => {

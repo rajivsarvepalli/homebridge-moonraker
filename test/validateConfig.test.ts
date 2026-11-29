@@ -8,6 +8,8 @@ function printer(name: string): PrinterConfig {
     temperatureSensors: [],
     maxBedHeaterTemp: 120,
     maxExtruderHeaterTemp: 300,
+    allowCancelPrint: true,
+    filamentSwitchSensors: [],
   };
 }
 

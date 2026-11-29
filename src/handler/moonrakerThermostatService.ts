@@ -3,7 +3,7 @@ import type { CharacteristicValue } from 'homebridge';
 import { MoonrakerPluginServiceContext } from '../model/serviceContext';
 import { MoonrakerPluginService } from './moonrakerPluginService';
 import { handleError } from '../util/exceptionHandler';
-import { getPrinterObjectStatus, PrinterObjectNotification } from '../model/printerObjectNotification';
+import { PrinterStateSnapshot } from '../model/printerState';
 
 interface ThermostatState {
     targetTemperature: number;
@@ -22,13 +22,12 @@ export class MoonrakerThermostatService extends MoonrakerPluginService {
 
   private heatingMode: number;
   private lastRequestedTemperature = 0;
-  private readonly printerObjectName: string;
   private readonly maxTemperature: number;
 
   constructor(type: ThermostatType, private readonly name: string, context: MoonrakerPluginServiceContext) {
     super(context);
 
-    const { device, accessory, platform } = context;
+    const { accessory, platform, printerState } = context;
 
     this.Characteristic = platform.Characteristic;
     this.state = {
@@ -36,20 +35,11 @@ export class MoonrakerThermostatService extends MoonrakerPluginService {
     };
     this.heatingMode = this.Characteristic.CurrentHeatingCoolingState.OFF;
     this.type = type;
-    this.printerObjectName = type === ThermostatType.Extruder ? 'extruder' : 'heater_bed';
     this.maxTemperature = type === ThermostatType.BedHeater
       ? context.config.maxBedHeaterTemp
       : context.config.maxExtruderHeaterTemp;
 
     const stepSize: number = this.type === ThermostatType.BedHeater ? 5 : 10;
-
-    // Subscribe to both the target and the measured temperature so HomeKit is
-    // updated in real time rather than only on a poll.
-    device.subscribeToPrinterObjectStatusWithListener(
-      {
-        [this.printerObjectName]: ['target', 'temperature'],
-      }, this.handlePrinterObjectUpdate.bind(this),
-    );
 
     const service = accessory.getService(name)
       || accessory.addService(platform.Service.Thermostat, name, name);
@@ -101,6 +91,10 @@ export class MoonrakerThermostatService extends MoonrakerPluginService {
     // Seed HomeKit with known values so the accessory renders correctly even
     // before the first websocket notification arrives.
     this.updateThermostatCharacteristics();
+
+    // The shared printer state service owns the websocket subscription, so
+    // this service only needs to consume its snapshot.
+    printerState.subscribe(this.handlePrinterStateUpdate.bind(this));
   }
 
   /**
@@ -207,32 +201,31 @@ export class MoonrakerThermostatService extends MoonrakerPluginService {
     return this.Characteristic.TemperatureDisplayUnits.CELSIUS;
   }
 
-  private handlePrinterObjectUpdate(event: PrinterObjectNotification) {
-    this.context.log.debug('Handle printer object update event: %O', event);
+  private handlePrinterStateUpdate(state: PrinterStateSnapshot) {
+    this.context.log.debug('Handle printer state update: %O', state);
 
-    const printerObject = getPrinterObjectStatus(event)?.[this.printerObjectName];
-    if (!printerObject) {
-      return;
-    }
+    const heater = this.type === ThermostatType.BedHeater
+      ? state.bedHeater
+      : state.extruder;
 
-    if (typeof printerObject.target === 'number') {
-      this.state.targetTemperature = printerObject.target;
-      if (printerObject.target > 0) {
-        this.lastRequestedTemperature = printerObject.target;
+    if (Number.isFinite(heater.targetTemperature)) {
+      this.state.targetTemperature = heater.targetTemperature;
+      if (heater.targetTemperature > 0) {
+        this.lastRequestedTemperature = heater.targetTemperature;
       }
-      this.heatingMode = this.getHeatingCoolingState(printerObject.target);
+      this.heatingMode = this.getHeatingCoolingState(heater.targetTemperature);
 
       this.service.updateCharacteristic(
         this.Characteristic.TargetHeatingCoolingState, this.heatingMode);
       this.service.updateCharacteristic(
-        this.Characteristic.TargetTemperature, printerObject.target);
+        this.Characteristic.TargetTemperature, heater.targetTemperature);
       this.service.updateCharacteristic(
-        this.Characteristic.CurrentHeatingCoolingState, this.getHeatingCoolingState(printerObject.target));
+        this.Characteristic.CurrentHeatingCoolingState, this.getHeatingCoolingState(heater.targetTemperature));
     }
 
-    if (typeof printerObject.temperature === 'number') {
+    if (Number.isFinite(heater.currentTemperature)) {
       this.service.updateCharacteristic(
-        this.Characteristic.CurrentTemperature, printerObject.temperature);
+        this.Characteristic.CurrentTemperature, heater.currentTemperature);
     }
   }
 

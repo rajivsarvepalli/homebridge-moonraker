@@ -13,13 +13,27 @@ export interface PrinterObjectNotification {
 
 /**
  * A partial view of the printer objects used by this plugin.
+ *
+ * Klipper object names may contain spaces (for example
+ * `temperature_sensor chamber`), so arbitrary objects are accessed through
+ * the index signature and narrowed at the point of use.
  */
 export interface PrinterObjectStatus {
   print_stats?: {
     state?: string;
+    filename?: string;
+    total_duration?: number;
+    print_duration?: number;
+    filament_used?: number;
+    message?: string;
+    info?: {
+      total_layer?: number | null;
+      current_layer?: number | null;
+    };
   };
   display_status?: {
     progress?: number;
+    message?: string;
   };
   extruder?: {
     target?: number;
@@ -29,8 +43,21 @@ export interface PrinterObjectStatus {
     target?: number;
     temperature?: number;
   };
+  [objectName: string]: unknown;
 }
 
 export function getPrinterObjectStatus(event: PrinterObjectNotification | undefined): PrinterObjectStatus | undefined {
   return event?.objectNotification as PrinterObjectStatus | undefined;
+}
+
+export function getPrinterObject(
+  status: PrinterObjectStatus | undefined,
+  objectName: string,
+): Record<string, unknown> | undefined {
+  const value = status?.[objectName];
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+
+  return value as Record<string, unknown>;
 }

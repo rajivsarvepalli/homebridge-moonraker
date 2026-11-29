@@ -20,6 +20,8 @@ function createPrinterConfig(overrides: Partial<PrinterConfig> = {}): PrinterCon
     temperatureSensors: [],
     maxBedHeaterTemp: 120,
     maxExtruderHeaterTemp: 300,
+    allowCancelPrint: true,
+    filamentSwitchSensors: [],
     ...overrides,
   };
 }
@@ -32,6 +34,7 @@ function createDevice(): MoonrakerClient {
     pausePrint: jest.fn().mockResolvedValue(true),
     resumePrint: jest.fn().mockResolvedValue(true),
     httpRequest: jest.fn().mockResolvedValue({ data: {} }),
+    websocketClient: { addEventListener: jest.fn() },
   } as unknown as MoonrakerClient;
 }
 
@@ -116,12 +119,48 @@ describe('MoonrakerPrinterAccessory', () => {
       Service.Thermostat,
       Service.Thermostat,
       Service.Battery,
-      Service.HumiditySensor,
-      Service.Lightbulb,
+      Service.Switch,
+      Service.Switch,
+      Service.ContactSensor,
+      Service.ContactSensor,
+      Service.ContactSensor,
       Service.ContactSensor,
       Service.ContactSensor,
       Service.TemperatureSensor,
     ]);
+    expect(services.slice(1).map(service => service.name)).toEqual([
+      'Bed Thermostat',
+      'Extruder Thermostat',
+      'Print Progress',
+      'Print Controls',
+      'Print Controls Cancel',
+      'Print Complete',
+      'Print Paused',
+      'Print Canceled',
+      'Print Error',
+      'Printer Offline',
+      'Chamber',
+    ]);
+  });
+
+  it('removes replaced services left in the Homebridge accessory cache', () => {
+    const { accessory, services } = createMockAccessory();
+    (accessory as unknown as { addService: (serviceClass: unknown, name: string) => unknown })
+      .addService(Service.Lightbulb, 'Print Controls');
+    (accessory as unknown as { addService: (serviceClass: unknown, name: string) => unknown })
+      .addService(Service.HumiditySensor, 'Print Progress Humidity Sensor');
+
+    new MoonrakerPrinterAccessory(
+      createPlatform(accessory),
+      accessory,
+      createLogger(),
+      createPrinterConfig(),
+      [],
+      createDevice(),
+    );
+
+    expect(services.map(service => service.name)).not.toContain('Print Controls');
+    expect(services.map(service => service.name)).not.toContain('Print Progress Humidity Sensor');
   });
 
   it('does not create feature services when no features are enabled', () => {
@@ -154,7 +193,6 @@ describe('MoonrakerPrinterAccessory', () => {
     expect(services.map(service => service.serviceClass)).toEqual([
       Service.AccessoryInformation,
       Service.Battery,
-      Service.HumiditySensor,
     ]);
 
     const progressService = services[1] as unknown as MockService;

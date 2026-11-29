@@ -4,14 +4,14 @@ import type { MoonrakerClient } from 'moonraker-client';
 import { PrinterConfig } from '../src/model/config/printerConfig';
 import { MoonrakerPluginServiceContext } from '../src/model/serviceContext';
 import { MoonrakerNotificationService } from '../src/handler/moonrakerNotificationService';
-import type { PrinterObjectNotification } from '../src/model/printerObjectNotification';
 import {
   Characteristic,
   Service,
   createLogger,
   createMockAccessory,
+  createMockPrinterState,
   characteristicValue,
-  printerObjectListener as getPrinterObjectListener,
+  MockPrinterState,
 } from './mocks';
 
 const printerConfig: PrinterConfig = {
@@ -21,34 +21,32 @@ const printerConfig: PrinterConfig = {
   maxBedHeaterTemp: 120,
   maxExtruderHeaterTemp: 300,
   notifyCameraToRecordUrl: 'http://camera.local/motion',
+  allowCancelPrint: true,
+  filamentSwitchSensors: ['filament_sensor'],
 };
 
-function createTestContext(): {
+function createTestContext(config: PrinterConfig = printerConfig): {
   context: MoonrakerPluginServiceContext;
-  device: { subscribeToPrinterObjectStatusWithListener: jest.Mock };
+  printerState: MockPrinterState;
   services: ReturnType<typeof createMockAccessory>['services'];
-  printerObjectListener: () => (event: PrinterObjectNotification) => void;
 } {
   const { accessory, services } = createMockAccessory();
-
-  const device = {
-    subscribeToPrinterObjectStatusWithListener: jest.fn(),
-  };
+  const printerState = createMockPrinterState({ online: true });
 
   const context = {
     log: createLogger(),
-    config: printerConfig,
+    config,
     accessory,
     features: [],
-    device: device as unknown as MoonrakerClient,
+    device: {} as unknown as MoonrakerClient,
+    printerState: printerState as never,
     platform: { Service, Characteristic },
   } as unknown as MoonrakerPluginServiceContext;
 
   return {
     context,
-    device,
+    printerState,
     services,
-    printerObjectListener: () => getPrinterObjectListener(device),
   };
 }
 
@@ -57,29 +55,45 @@ describe('MoonrakerNotificationService', () => {
     jest.restoreAllMocks();
   });
 
-  it('subscribes to print_stats state', () => {
-    const { context, device } = createTestContext();
+  it('subscribes to the shared printer state', () => {
+    const { context, printerState } = createTestContext();
     new MoonrakerNotificationService('Notifications', context);
 
-    expect(device.subscribeToPrinterObjectStatusWithListener).toHaveBeenCalledWith(
-      { print_stats: ['state'] },
-      expect.any(Function),
-    );
+    expect(printerState.subscribe).toHaveBeenCalledWith(expect.any(Function));
+  });
+
+  it('creates sensors for completion, pause, cancel, error, offline, and filament', () => {
+    const { context, services } = createTestContext();
+    new MoonrakerNotificationService('Notifications', context);
+
+    expect(services.map(service => service.serviceClass)).toEqual([
+      Service.ContactSensor,
+      Service.ContactSensor,
+      Service.ContactSensor,
+      Service.ContactSensor,
+      Service.ContactSensor,
+      Service.ContactSensor,
+    ]);
+    expect(services.map(service => service.name)).toEqual([
+      'Print Complete',
+      'Print Paused',
+      'Print Canceled',
+      'Print Error',
+      'Printer Offline',
+      'Filament Out',
+    ]);
   });
 
   it('marks the cancel sensor when a print is cancelled and notifies the camera', () => {
-    const { context, services, printerObjectListener } = createTestContext();
+    const { context, printerState, services } = createTestContext();
     const requestSpy = jest.spyOn(axios, 'request').mockResolvedValue({ data: {} });
     new MoonrakerNotificationService('Notifications', context);
 
-    printerObjectListener()({
-      eventTime: 1,
-      objectNotification: { print_stats: { state: 'cancelled' } },
-    });
+    printerState.update({ printState: 'cancelled', online: true });
 
-    expect(characteristicValue(services[0], Characteristic.ContactSensorState))
+    expect(characteristicValue(services[2], Characteristic.ContactSensorState))
       .toBe(Characteristic.ContactSensorState.CONTACT_DETECTED);
-    expect(characteristicValue(services[1], Characteristic.ContactSensorState))
+    expect(characteristicValue(services[0], Characteristic.ContactSensorState))
       .toBe(Characteristic.ContactSensorState.CONTACT_NOT_DETECTED);
     expect(requestSpy).toHaveBeenCalledWith({
       method: 'GET',
@@ -88,44 +102,36 @@ describe('MoonrakerNotificationService', () => {
   });
 
   it('never notifies the camera twice for the same cancelled state', () => {
-    const { context, printerObjectListener } = createTestContext();
+    const { context, printerState } = createTestContext();
     const requestSpy = jest.spyOn(axios, 'request').mockResolvedValue({ data: {} });
     new MoonrakerNotificationService('Notifications', context);
-    const listener = printerObjectListener();
 
-    listener({ eventTime: 1, objectNotification: { print_stats: { state: 'cancelled' } } });
-    listener({ eventTime: 2, objectNotification: { print_stats: { state: 'cancelled' } } });
+    printerState.update({ printState: 'cancelled' });
+    printerState.update({ printState: 'cancelled' });
 
     expect(requestSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('also handles the legacy canceled spelling', () => {
-    const { context, services, printerObjectListener } = createTestContext();
-    jest.spyOn(axios, 'request').mockResolvedValue({ data: {} });
-    new MoonrakerNotificationService('Notifications', context);
-
-    printerObjectListener()({
-      eventTime: 1,
-      objectNotification: { print_stats: { state: 'canceled' } },
-    });
-
-    expect(characteristicValue(services[0], Characteristic.ContactSensorState))
-      .toBe(Characteristic.ContactSensorState.CONTACT_DETECTED);
-  });
-
-  it('marks the error sensor when a print errors and notifies the camera', () => {
-    const { context, services, printerObjectListener } = createTestContext();
+  it('notifies the camera when a print completes successfully', () => {
+    const { context, printerState, services } = createTestContext();
     const requestSpy = jest.spyOn(axios, 'request').mockResolvedValue({ data: {} });
     new MoonrakerNotificationService('Notifications', context);
 
-    printerObjectListener()({
-      eventTime: 1,
-      objectNotification: { print_stats: { state: 'error' } },
-    });
+    printerState.update({ printState: 'complete', online: true });
 
     expect(characteristicValue(services[0], Characteristic.ContactSensorState))
-      .toBe(Characteristic.ContactSensorState.CONTACT_NOT_DETECTED);
-    expect(characteristicValue(services[1], Characteristic.ContactSensorState))
+      .toBe(Characteristic.ContactSensorState.CONTACT_DETECTED);
+    expect(requestSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the error sensor when a print errors and notifies the camera', () => {
+    const { context, printerState, services } = createTestContext();
+    const requestSpy = jest.spyOn(axios, 'request').mockResolvedValue({ data: {} });
+    new MoonrakerNotificationService('Notifications', context);
+
+    printerState.update({ printState: 'error', online: true });
+
+    expect(characteristicValue(services[3], Characteristic.ContactSensorState))
       .toBe(Characteristic.ContactSensorState.CONTACT_DETECTED);
     expect(requestSpy).toHaveBeenCalledWith({
       method: 'GET',
@@ -133,30 +139,80 @@ describe('MoonrakerNotificationService', () => {
     });
   });
 
-  it('does not notify the camera for normal print states', () => {
-    const { context, printerObjectListener } = createTestContext();
+  it('marks the paused sensor when the print is paused', () => {
+    const { context, printerState, services } = createTestContext();
     const requestSpy = jest.spyOn(axios, 'request');
     new MoonrakerNotificationService('Notifications', context);
 
-    printerObjectListener()({
-      eventTime: 1,
-      objectNotification: { print_stats: { state: 'printing' } },
-    });
+    printerState.update({ printState: 'paused', online: true });
+
+    expect(characteristicValue(services[1], Characteristic.ContactSensorState))
+      .toBe(Characteristic.ContactSensorState.CONTACT_DETECTED);
+    expect(requestSpy).not.toHaveBeenCalled();
+  });
+
+  it('marks the offline sensor when websocket connectivity is lost', () => {
+    const { context, printerState, services } = createTestContext();
+    new MoonrakerNotificationService('Notifications', context);
+
+    printerState.update({ online: false });
+
+    expect(characteristicValue(services[4], Characteristic.ContactSensorState))
+      .toBe(Characteristic.ContactSensorState.CONTACT_DETECTED);
+  });
+
+  it('marks the filament sensor when filament runs out', () => {
+    const { context, printerState, services } = createTestContext();
+    new MoonrakerNotificationService('Notifications', context);
+
+    printerState.update({ filamentOut: true });
+
+    expect(characteristicValue(services[5], Characteristic.ContactSensorState))
+      .toBe(Characteristic.ContactSensorState.CONTACT_DETECTED);
+
+    printerState.update({ filamentOut: false });
+    expect(characteristicValue(services[5], Characteristic.ContactSensorState))
+      .toBe(Characteristic.ContactSensorState.CONTACT_NOT_DETECTED);
+  });
+
+  it('does not notify the camera for normal print states', () => {
+    const { context, printerState } = createTestContext();
+    const requestSpy = jest.spyOn(axios, 'request');
+    new MoonrakerNotificationService('Notifications', context);
+
+    printerState.update({ printState: 'printing', online: true });
 
     expect(requestSpy).not.toHaveBeenCalled();
   });
 
-  it('clears both sensors when the printer returns to a normal state', () => {
-    const { context, services, printerObjectListener } = createTestContext();
+  it('clears sensors when the printer returns to a normal state', () => {
+    const { context, printerState, services } = createTestContext();
     new MoonrakerNotificationService('Notifications', context);
-    const listener = printerObjectListener();
 
-    listener({ eventTime: 1, objectNotification: { print_stats: { state: 'cancelled' } } });
-    listener({ eventTime: 2, objectNotification: { print_stats: { state: 'printing' } } });
+    printerState.update({ printState: 'cancelled', online: true });
+    printerState.update({ printState: 'printing', online: true });
 
     expect(characteristicValue(services[0], Characteristic.ContactSensorState))
       .toBe(Characteristic.ContactSensorState.CONTACT_NOT_DETECTED);
-    expect(characteristicValue(services[1], Characteristic.ContactSensorState))
+    expect(characteristicValue(services[2], Characteristic.ContactSensorState))
       .toBe(Characteristic.ContactSensorState.CONTACT_NOT_DETECTED);
+    expect(characteristicValue(services[3], Characteristic.ContactSensorState))
+      .toBe(Characteristic.ContactSensorState.CONTACT_NOT_DETECTED);
+  });
+
+  it('does not create a filament sensor when none are configured', () => {
+    const { context, services } = createTestContext({
+      ...printerConfig,
+      filamentSwitchSensors: [],
+    });
+    new MoonrakerNotificationService('Notifications', context);
+
+    expect(services.map(service => service.name)).toEqual([
+      'Print Complete',
+      'Print Paused',
+      'Print Canceled',
+      'Print Error',
+      'Printer Offline',
+    ]);
   });
 });
