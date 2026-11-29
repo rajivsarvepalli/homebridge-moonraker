@@ -26,6 +26,7 @@ const printerConfig: PrinterConfig = {
   maxChamberHeaterTemp: 100,
   autoDetectFeatures: true,
   preheatPresets: [],
+  humiditySensors: [],
   printJobs: [
     { name: 'Benchy', filename: 'benchy.gcode' },
     { name: 'Calibration', filename: 'calibration/cube.gcode' },

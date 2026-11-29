@@ -23,6 +23,7 @@ const printerConfig: PrinterConfig = {
   allowCancelPrint: true,
   enableEmergencyStop: false,
   preheatPresets: [],
+  humiditySensors: [],
   printJobs: [],
   maxChamberHeaterTemp: 100,
   autoDetectFeatures: true,
@@ -195,6 +196,29 @@ describe('PrinterStateService', () => {
       targetTemperature: 50,
     });
     expect(service.snapshot.contactSensors).toEqual({ 'Enclosure Door': true });
+  });
+
+  it('subscribes to and publishes humidity sensors', () => {
+    const { device, subscribe, notify } = createDevice();
+    const config = {
+      ...printerConfig,
+      humiditySensors: [
+        { name: 'Chamber Humidity', moonrakerName: 'bme280 chamber', field: 'humidity' },
+      ],
+    };
+    const service = new PrinterStateService(createLogger(), device, config);
+
+    expect(subscribe.mock.calls[0][0]).toMatchObject({
+      'bme280 chamber': ['humidity'],
+    });
+
+    notify({
+      objectNotification: {
+        'bme280 chamber': { humidity: 45 },
+      },
+    });
+
+    expect(service.snapshot.humiditySensors).toEqual({ 'bme280 chamber': 45 });
   });
 
   it('clamps invalid progress values', () => {

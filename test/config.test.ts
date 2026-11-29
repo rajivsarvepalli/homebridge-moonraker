@@ -21,6 +21,7 @@ describe('PrinterObjectSchema', () => {
     expect(printer.enableEmergencyStop).toBe(false);
     expect(printer.maxChamberHeaterTemp).toBe(100);
     expect(printer.contactSensors).toEqual([]);
+    expect(printer.humiditySensors).toEqual([]);
   });
 
   it('accepts valid temperature sensors', () => {
@@ -96,6 +97,19 @@ describe('PrinterObjectSchema', () => {
       ...minimalPrinter,
       printJobs: [{ name: 'Bad', filename: '../etc/passwd' }],
     })).toThrow(/relative/);
+  });
+
+  it('accepts humidity sensors', () => {
+    const printer = PrinterObjectSchema.parse({
+      ...minimalPrinter,
+      humiditySensors: [{
+        name: 'Chamber Humidity',
+        moonrakerName: 'bme280 chamber',
+      }],
+    });
+
+    expect(printer.humiditySensors).toHaveLength(1);
+    expect(printer.humiditySensors[0].field).toBe('humidity');
   });
 
   it('accepts generic contact sensors', () => {

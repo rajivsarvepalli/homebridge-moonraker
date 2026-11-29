@@ -10,6 +10,12 @@ const TemperatureSensorSchema = z.object({
   message: 'maxTemp must be greater than minTemp',
 });
 
+const HumiditySensorSchema = z.object({
+  name: z.string().min(1).max(255),
+  moonrakerName: z.string().min(1).max(255),
+  field: z.string().min(1).max(255).default('humidity'),
+});
+
 const FileNameSchema = z.string().min(1).max(255).refine((value) => {
   return !value.startsWith('/') && !value.split('/').includes('..');
 }, {
@@ -53,6 +59,7 @@ export const PrinterObjectSchema = z.object({
   // Features are opt-in, so every feature-specific setting is optional and
   // falls back to a sensible default when the feature is disabled.
   temperatureSensors: z.array(TemperatureSensorSchema).default([]),
+  humiditySensors: z.array(HumiditySensorSchema).default([]),
   manufacturer: z.string().min(1).max(255).optional(),
   model: z.string().min(1).max(255).optional(),
   serialNumber: z.string().min(1).max(255).optional(),
@@ -73,3 +80,4 @@ export type PrinterConfig = z.infer<typeof PrinterObjectSchema>;
 export type TemperatureSensor = z.infer<typeof TemperatureSensorSchema>;export type PreheatPreset = z.infer<typeof PreheatPresetSchema>;
 export type PrintJob = z.infer<typeof PrintJobSchema>;
 export type ContactSensorConfig = z.infer<typeof ContactSensorSchema>;
+export type HumiditySensorConfig = z.infer<typeof HumiditySensorSchema>;

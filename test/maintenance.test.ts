@@ -30,6 +30,7 @@ const printerConfig: PrinterConfig = {
   maxChamberHeaterTemp: 100,
   autoDetectFeatures: true,
   preheatPresets: [],
+  humiditySensors: [],
   printJobs: [],
   nozzleLifetimeHours: 1,
 };

@@ -57,6 +57,14 @@ export class PrinterStateService {
       this.subscriptions[temperatureSensorObjectName(sensor.moonrakerName)] = ['temperature'];
     }
 
+    for (const sensor of config.humiditySensors) {
+      const fields = this.subscriptions[sensor.moonrakerName] ?? [];
+      if (!fields.includes(sensor.field)) {
+        fields.push(sensor.field);
+      }
+      this.subscriptions[sensor.moonrakerName] = fields;
+    }
+
     for (const sensorName of config.filamentSwitchSensors) {
       this.subscriptions[filamentSwitchObjectName(sensorName)] = ['filament_detected'];
     }
@@ -212,6 +220,21 @@ export class PrinterStateService {
       }
       if (updated) {
         patch.temperatureSensors = temperatures;
+      }
+    }
+
+    if (this.config.humiditySensors.length > 0) {
+      const humidities = { ...this.state.humiditySensors };
+      let updated = false;
+      for (const sensor of this.config.humiditySensors) {
+        const value = getPrinterObject(status, sensor.moonrakerName)?.[sensor.field];
+        if (typeof value === 'number') {
+          humidities[sensor.moonrakerName] = value;
+          updated = true;
+        }
+      }
+      if (updated) {
+        patch.humiditySensors = humidities;
       }
     }
 

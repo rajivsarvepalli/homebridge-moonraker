@@ -34,6 +34,7 @@ export interface PrinterStateSnapshot {
   extruder: HeaterState;
   chamberHeater: HeaterState;
   temperatureSensors: Record<string, number>;
+  humiditySensors: Record<string, number>;
   filamentSwitchSensors: Record<string, boolean>;
   contactSensors: Record<string, boolean>;
   filamentOut: boolean;
@@ -57,6 +58,7 @@ export function initialPrinterState(): PrinterStateSnapshot {
       targetTemperature: 0,
     },
     temperatureSensors: {},
+    humiditySensors: {},
     filamentSwitchSensors: {},
     contactSensors: {},
     filamentOut: false,

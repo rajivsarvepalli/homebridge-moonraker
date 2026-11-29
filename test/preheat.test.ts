@@ -25,6 +25,7 @@ const printerConfig: PrinterConfig = {
   contactSensors: [],
   maxChamberHeaterTemp: 100,
   autoDetectFeatures: true,
+  humiditySensors: [],
   printJobs: [],
   preheatPresets: [
     { name: 'PLA', bedTemperature: 65, extruderTemperature: 210 },
@@ -143,6 +144,7 @@ describe('MoonrakerPreheatPresetService', () => {
     const { context, services } = createTestContext({
       ...printerConfig,
       preheatPresets: [],
+      humiditySensors: [],
     });
     new MoonrakerPreheatPresetService(context);
 
