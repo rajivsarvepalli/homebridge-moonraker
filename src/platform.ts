@@ -9,6 +9,7 @@ import { verifyDeviceConnection } from './util/verifyDevice';
 import { filterAvailableFeatures, getPrinterObjects } from './util/printerCapabilities';
 import { isUniquePrinterIdentifiers, isUniquePrinterNames } from './validator/validateConfig';
 import { PrinterConfig } from './model/config/printerConfig';
+import { MoonrakerControlWebhook, ControlPrinter } from './webhook/controlWebhook';
 import { ZodError } from 'zod';
 
 /**
@@ -24,6 +25,8 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
   public readonly accessories: PlatformAccessory[] = [];
   private readonly homebridgeMoonrakerConfig: HomebridgeMoonrakerConfig | undefined;
   private readonly printerClients: MoonrakerClient[] = [];
+  private readonly printerRegistry = new Map<string, ControlPrinter>();
+  private controlWebhook?: MoonrakerControlWebhook;
 
   constructor(
     public readonly log: Logger,
@@ -73,6 +76,9 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
    * Homebridge shuts down or restarts.
    */
   private closePrinterClients() {
+    this.controlWebhook?.close().catch(e => this.log.debug('Unable to close control webhook: %O', e));
+    this.controlWebhook = undefined;
+
     for (const client of this.printerClients.splice(0)) {
       try {
         const closable = client as MoonrakerClient & {
@@ -134,6 +140,35 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
   }
 
   /**
+   * Starts the optional authenticated Shortcuts control webhook.
+   */
+  private async startControlWebhook(config: HomebridgeMoonrakerConfig) {
+    const webhookConfig = config.controlWebhook;
+    if (!webhookConfig?.enabled) {
+      return;
+    }
+
+    if (!webhookConfig.token) {
+      this.log.error('controlWebhook is enabled but no token is configured. Refusing to start the webhook.');
+      return;
+    }
+
+    try {
+      this.controlWebhook = new MoonrakerControlWebhook({
+        log: this.log,
+        config: webhookConfig,
+        printers: this.printerRegistry,
+      });
+      const port = await this.controlWebhook.start();
+      this.log.info('Control webhook listening on http://%s:%d/api/command',
+        webhookConfig.bindAddress, port);
+    } catch (error) {
+      this.log.error('Unable to start control webhook: %O', error);
+      this.controlWebhook = undefined;
+    }
+  }
+
+  /**
    * Discover printers from the plugin config and register one accessory per printer.
    *
    * Accessories are registered even if a printer is not reachable at Homebridge startup.
@@ -167,6 +202,10 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
 
         const uuid = this.api.hap.uuid.generate(printer.id ?? printer.name);
         configuredUuids.add(uuid);
+        this.printerRegistry.set(printer.id ?? printer.name, {
+          config: printer,
+          device,
+        });
 
         // Probe connectivity in the background and fetch capabilities in
         // parallel.  Accessories are registered even if either request fails.
@@ -225,6 +264,8 @@ export class HomebridgeMoonrakerPlatform implements DynamicPlatformPlugin {
         this.log.info('Removing %d stale accessory/accessories from cache', staleAccessories.length);
         this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, staleAccessories);
       }
+
+      await this.startControlWebhook(pluginConfig);
     } catch (e) {
       if (e instanceof Error) {
         this.log.error(`Unexpected error occured. See error message: ${e.message}`);

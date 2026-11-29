@@ -10,6 +10,30 @@ const TemperatureSensorSchema = z.object({
   message: 'maxTemp must be greater than minTemp',
 });
 
+const FileNameSchema = z.string().min(1).max(255).refine((value) => {
+  return !value.startsWith('/') && !value.split('/').includes('..');
+}, {
+  message: 'filename must be relative and must not contain path traversal segments',
+});
+
+export const PreheatPresetSchema = z.object({
+  name: z.string().min(1).max(255),
+  bedTemperature: z.number().gt(0).lt(500).optional(),
+  extruderTemperature: z.number().gt(0).lt(1000).optional(),
+  chamberTemperature: z.number().gt(0).lt(1000).optional(),
+}).refine(preset => {
+  return preset.bedTemperature !== undefined
+    || preset.extruderTemperature !== undefined
+    || preset.chamberTemperature !== undefined;
+}, {
+  message: 'preheat preset must specify at least one temperature',
+});
+
+export const PrintJobSchema = z.object({
+  name: z.string().min(1).max(255),
+  filename: FileNameSchema,
+});
+
 export const PrinterObjectSchema = z.object({
   moonrakerUrl: z.string().url(),
   name: z.string().min(1).max(255),
@@ -28,8 +52,14 @@ export const PrinterObjectSchema = z.object({
   maxBedHeaterTemp: z.number().gt(1).lt(500).int().default(120),
   maxExtruderHeaterTemp: z.number().gt(1).lt(1000).int().default(300),
   allowCancelPrint: z.boolean().default(true),
+  enableEmergencyStop: z.boolean().default(false),
   filamentSwitchSensors: z.array(z.string().min(1).max(255)).default([]),
+  preheatPresets: z.array(PreheatPresetSchema).default([]),
+  printJobs: z.array(PrintJobSchema).default([]),
+  chamberHeaterName: z.string().min(1).max(255).optional(),
+  maxChamberHeaterTemp: z.number().gt(1).lt(1000).int().default(100),
 });
 
 export type PrinterConfig = z.infer<typeof PrinterObjectSchema>;
-export type TemperatureSensor = z.infer<typeof TemperatureSensorSchema>;
+export type TemperatureSensor = z.infer<typeof TemperatureSensorSchema>;export type PreheatPreset = z.infer<typeof PreheatPresetSchema>;
+export type PrintJob = z.infer<typeof PrintJobSchema>;

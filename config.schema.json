@@ -25,7 +25,9 @@
             "Print Progress",
             "Temperature Sensor(s)",
             "Print Controls",
-            "Notifications"
+            "Notifications",
+            "Preheat Presets",
+            "Print Jobs"
           ]
         }
       },
@@ -202,7 +204,9 @@
                   "Print Progress",
                   "Temperature Sensor(s)",
                   "Print Controls",
-                  "Notifications"
+                  "Notifications",
+                  "Preheat Presets",
+                  "Print Jobs"
                 ]
               },
               "description": "Optional feature list for this printer. When omitted, the global Enabled Features list is used."
@@ -226,7 +230,126 @@
               "description": "Optional PEM-encoded CA certificate for a printer using a private certificate authority. Certificate validation remains enabled.",
               "minLength": 1,
               "maxLength": 16384
+            },
+            "enableEmergencyStop": {
+              "title": "Enable Emergency Stop",
+              "type": "boolean",
+              "default": false,
+              "description": "Create an Emergency Stop switch that sends Klipper's M112 command. Use with care."
+            },
+            "preheatPresets": {
+              "title": "Preheat Preset(s)",
+              "type": "array",
+              "uniqueItems": true,
+              "default": [],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Preset Name",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "bedTemperature": {
+                    "type": "number",
+                    "title": "Bed Temperature (C)",
+                    "minimum": 1,
+                    "maximum": 500
+                  },
+                  "extruderTemperature": {
+                    "type": "number",
+                    "title": "Extruder Temperature (C)",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "chamberTemperature": {
+                    "type": "number",
+                    "title": "Chamber Temperature (C)",
+                    "minimum": 1,
+                    "maximum": 1000
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "description": "Named heater profiles. Each preset becomes a momentary HomeKit switch and must specify at least one temperature."
+            },
+            "printJobs": {
+              "title": "Preconfigured Print Job(s)",
+              "type": "array",
+              "uniqueItems": true,
+              "default": [],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Job Name",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "filename": {
+                    "type": "string",
+                    "title": "Moonraker Filename",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Relative path in Moonraker's gcode directory, for example models/benchy.gcode."
+                  }
+                },
+                "required": [
+                  "name",
+                  "filename"
+                ]
+              },
+              "description": "Named print files. Each job becomes a momentary HomeKit switch that starts the file."
+            },
+            "chamberHeaterName": {
+              "title": "Chamber Heater Name",
+              "type": "string",
+              "description": "Moonraker heater object name for a chamber heater (for example heater_generic chamber).",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "maxChamberHeaterTemp": {
+              "title": "Max Chamber Heater Temp (C)",
+              "type": "number",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 1000
             }
+          }
+        }
+      },
+      "controlWebhook": {
+        "title": "Shortcuts Webhook",
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enable Webhook",
+            "default": false
+          },
+          "bindAddress": {
+            "type": "string",
+            "title": "Bind Address",
+            "default": "127.0.0.1",
+            "description": "Use 127.0.0.1 for local-only access."
+          },
+          "port": {
+            "type": "number",
+            "title": "Port",
+            "default": 8585,
+            "minimum": 1024,
+            "maximum": 65535
+          },
+          "token": {
+            "type": "string",
+            "title": "Bearer Token",
+            "minLength": 16,
+            "maxLength": 4096,
+            "description": "Required when enabled. Use a long random token; this grants printer control."
           }
         }
       }

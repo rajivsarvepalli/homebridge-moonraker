@@ -84,11 +84,13 @@ function createTestApi(): TestPlatform {
 function createConfig(
   printers: PrinterConfigInput[],
   features: Feature[] = [Feature.TemperatureSensors],
+  controlWebhook?: Record<string, unknown>,
 ): PlatformConfig {
   return {
     platform: 'homebridge-moonraker',
     features,
     printers,
+    controlWebhook,
   } as unknown as PlatformConfig;
 }
 
@@ -432,6 +434,26 @@ describe('HomebridgeMoonrakerPlatform', () => {
     expect(testApi.log.error).toHaveBeenCalledWith(
       expect.stringContaining('Printer names and identifiers must be unique'),
       expect.any(Array),
+    );
+  });
+
+  it('refuses to start the webhook when no token is configured', async () => {
+    const testApi = createTestApi();
+    new HomebridgeMoonrakerPlatform(
+      testApi.log,
+      createConfig(
+        [{ moonrakerUrl: 'http://printer.local', name: 'Test Printer' }],
+        [Feature.TemperatureSensors],
+        { enabled: true, port: 8585, bindAddress: '127.0.0.1' },
+      ),
+      testApi.api as unknown as API,
+    );
+
+    didFinishLaunching(testApi.api)();
+    await flush();
+
+    expect(testApi.log.error).toHaveBeenCalledWith(
+      expect.stringContaining('controlWebhook is enabled but no token is configured'),
     );
   });
 

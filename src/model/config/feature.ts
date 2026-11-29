@@ -9,6 +9,8 @@ export enum Feature {
   ExtruderThermostat = 'Extruder Thermostat',
   PrintProgress = 'Print Progress',
   PrintingControls = 'Print Controls',
+  PreheatPresets = 'Preheat Presets',
+  PrintJobs = 'Print Jobs',
   Notifications = 'Notifications',
   TemperatureSensors = 'Temperature Sensor(s)',
 }
