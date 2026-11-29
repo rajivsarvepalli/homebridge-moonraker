@@ -23,6 +23,7 @@ function createPrinterConfig(overrides: Partial<PrinterConfig> = {}): PrinterCon
     allowCancelPrint: true,
     enableEmergencyStop: false,
     filamentSwitchSensors: [],
+    contactSensors: [],
     preheatPresets: [],
     printJobs: [],
     maxChamberHeaterTemp: 100,
@@ -182,6 +183,71 @@ describe('MoonrakerPrinterAccessory', () => {
     expect(services.map(service => service.serviceClass)).toEqual([
       Service.AccessoryInformation,
     ]);
+  });
+
+  it('creates a chamber thermostat when configured', () => {
+    const { accessory, services } = createMockAccessory();
+    new MoonrakerPrinterAccessory(
+      createPlatform(accessory),
+      accessory,
+      createLogger(),
+      createPrinterConfig({
+        chamberHeaterName: 'heater_generic chamber',
+      }),
+      [Feature.ChamberThermostat],
+      createDevice(),
+    );
+
+    expect(services.map(service => service.serviceClass)).toEqual([
+      Service.AccessoryInformation,
+      Service.Thermostat,
+    ]);
+  });
+
+  it('warns instead of creating a chamber thermostat without a heater name', () => {
+    const { accessory, services } = createMockAccessory();
+    const log = createLogger();
+    new MoonrakerPrinterAccessory(
+      createPlatform(accessory),
+      accessory,
+      log,
+      createPrinterConfig(),
+      [Feature.ChamberThermostat],
+      createDevice(),
+    );
+
+    expect(services.map(service => service.serviceClass)).toEqual([
+      Service.AccessoryInformation,
+    ]);
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.stringContaining('chamberHeaterName is not configured'),
+      'Test Printer',
+    );
+  });
+
+  it('populates firmware metadata when printer info is available', async () => {
+    const { accessory, services } = createMockAccessory();
+    const device = createDevice();
+    const httpRequest = (device as unknown as { httpRequest: jest.Mock }).httpRequest;
+    httpRequest.mockImplementation((request: { url: string }) => {
+      if (request.url === '/server/info') {
+        return Promise.resolve({ data: { result: { moonraker_version: '0.9.0' } } });
+      }
+      return Promise.resolve({ data: { result: { klipper_version: '0.12.0' } } });
+    });
+
+    new MoonrakerPrinterAccessory(
+      createPlatform(accessory),
+      accessory,
+      createLogger(),
+      createPrinterConfig(),
+      [],
+      device,
+    );
+    await new Promise(resolve => setImmediate(resolve));
+
+    expect(characteristicValue(services[0], Characteristic.FirmwareRevision))
+      .toBe('Moonraker 0.9.0 / Klipper 0.12.0');
   });
 
   it('creates action services for preheat presets, print jobs, and emergency stop', () => {

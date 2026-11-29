@@ -1,4 +1,4 @@
-import { Logger, PlatformAccessory } from 'homebridge';
+import { Logger, PlatformAccessory, Service } from 'homebridge';
 import { MoonrakerClient } from 'moonraker-client';
 import { PrinterConfig } from '../model/config/printerConfig';
 import { Feature } from '../model/config/config';
@@ -14,6 +14,7 @@ import { PrinterStateService } from '../handler/printerStateService';
 import { MoonrakerPreheatPresetService } from '../handler/moonrakerPreheatPresetService';
 import { MoonrakerPrintJobService } from '../handler/moonrakerPrintJobService';
 import { MoonrakerEmergencyStopService } from '../handler/moonrakerEmergencyStopService';
+import { MoonrakerMaintenanceService } from '../handler/moonrakerMaintenanceService';
 
 export class MoonrakerPrinterAccessory {
   services: MoonrakerPluginService[] = [];
@@ -33,6 +34,8 @@ export class MoonrakerPrinterAccessory {
       .setCharacteristic(this.platform.Characteristic.Manufacturer, config.manufacturer ?? 'Moonraker')
       .setCharacteristic(this.platform.Characteristic.Model, config.model ?? '3d Printer')
       .setCharacteristic(this.platform.Characteristic.SerialNumber, config.serialNumber ?? 'Unknown');
+
+    void this.updateDeviceInfo(accessoryInfoService);
 
     this.removeLegacyServices();
 
@@ -56,6 +59,16 @@ export class MoonrakerPrinterAccessory {
       this.services.push(new MoonrakerThermostatService(ThermostatType.Extruder, Feature.ExtruderThermostat, context));
     }
 
+    if (this.hasFeature(Feature.ChamberThermostat)) {
+      if (this.config.chamberHeaterName) {
+        this.services.push(new MoonrakerThermostatService(
+          ThermostatType.ChamberHeater, Feature.ChamberThermostat, context));
+      } else {
+        this.log.warn('Chamber Thermostat is enabled but chamberHeaterName is not configured for %s',
+          this.config.name);
+      }
+    }
+
     if (this.hasFeature(Feature.PrintProgress)) {
       this.services.push(new MoonrakerProgressService(Feature.PrintProgress, context));
     }
@@ -76,6 +89,10 @@ export class MoonrakerPrinterAccessory {
       this.services.push(new MoonrakerEmergencyStopService(context));
     }
 
+    if (this.config.nozzleLifetimeHours) {
+      this.services.push(new MoonrakerMaintenanceService(context));
+    }
+
     if (this.hasFeature(Feature.Notifications)) {
       this.services.push(new MoonrakerNotificationService(Feature.Notifications, context));
     }
@@ -87,6 +104,39 @@ export class MoonrakerPrinterAccessory {
 
   private hasFeature(feature: Feature) {
     return this.features.includes(feature);
+  }
+
+  /**
+   * Populates firmware metadata when Moonraker and Klipper expose it.  This is
+   * best-effort and never blocks accessory registration.
+   */
+  private async updateDeviceInfo(service: Service | undefined) {
+    try {
+      const [serverInfo, printerInfo] = await Promise.all([
+        this.device.httpRequest({ method: 'get', url: '/server/info' }),
+        this.device.httpRequest({ method: 'get', url: '/printer/info' }),
+      ]);
+
+      const moonrakerVersion = serverInfo?.data?.result?.moonraker_version
+        ?? serverInfo?.data?.moonraker_version;
+      const klipperVersion = printerInfo?.data?.result?.klipper_version
+        ?? printerInfo?.data?.klipper_version;
+
+      const parts: string[] = [];
+      if (typeof moonrakerVersion === 'string') {
+        parts.push(`Moonraker ${moonrakerVersion}`);
+      }
+      if (typeof klipperVersion === 'string') {
+        parts.push(`Klipper ${klipperVersion}`);
+      }
+
+      if (parts.length > 0 && service) {
+        service.setCharacteristic(
+          this.platform.Characteristic.FirmwareRevision, parts.join(' / '));
+      }
+    } catch (error) {
+      this.log.debug('Unable to retrieve printer firmware information: %O', error);
+    }
   }
 
   /**

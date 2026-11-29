@@ -22,6 +22,9 @@ export const Characteristic = {
     CONTACT_NOT_DETECTED: 0,
   },
   BatteryLevel: 'BatteryLevel',
+  FilterChangeIndication: { FILTER_OK: 0, CHANGE_FILTER: 1 },
+  FilterLifeLevel: 'FilterLifeLevel',
+  ResetFilterIndication: 'ResetFilterIndication',
   StatusLowBattery: {
     BATTERY_LEVEL_LOW: 0,
     BATTERY_LEVEL_NORMAL: 1,
@@ -32,12 +35,14 @@ export const Characteristic = {
   Manufacturer: 'Manufacturer',
   Model: 'Model',
   SerialNumber: 'SerialNumber',
+  FirmwareRevision: 'FirmwareRevision',
 };
 
 export const Service = {
   Thermostat: 'Thermostat',
   ContactSensor: 'ContactSensor',
   Battery: 'Battery',
+  FilterMaintenance: 'FilterMaintenance',
   HumiditySensor: 'HumiditySensor',
   Lightbulb: 'Lightbulb',
   Switch: 'Switch',

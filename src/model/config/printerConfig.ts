@@ -34,6 +34,13 @@ export const PrintJobSchema = z.object({
   filename: FileNameSchema,
 });
 
+export const ContactSensorSchema = z.object({
+  name: z.string().min(1).max(255),
+  moonrakerObject: z.string().min(1).max(255),
+  field: z.string().min(1).max(255).default('filament_detected'),
+  activeWhenTrue: z.boolean().default(true),
+});
+
 export const PrinterObjectSchema = z.object({
   moonrakerUrl: z.string().url(),
   name: z.string().min(1).max(255),
@@ -54,12 +61,15 @@ export const PrinterObjectSchema = z.object({
   allowCancelPrint: z.boolean().default(true),
   enableEmergencyStop: z.boolean().default(false),
   filamentSwitchSensors: z.array(z.string().min(1).max(255)).default([]),
+  contactSensors: z.array(ContactSensorSchema).default([]),
   preheatPresets: z.array(PreheatPresetSchema).default([]),
   printJobs: z.array(PrintJobSchema).default([]),
   chamberHeaterName: z.string().min(1).max(255).optional(),
   maxChamberHeaterTemp: z.number().gt(1).lt(1000).int().default(100),
+  nozzleLifetimeHours: z.number().gt(0).max(100000).optional(),
 });
 
 export type PrinterConfig = z.infer<typeof PrinterObjectSchema>;
 export type TemperatureSensor = z.infer<typeof TemperatureSensorSchema>;export type PreheatPreset = z.infer<typeof PreheatPresetSchema>;
 export type PrintJob = z.infer<typeof PrintJobSchema>;
+export type ContactSensorConfig = z.infer<typeof ContactSensorSchema>;

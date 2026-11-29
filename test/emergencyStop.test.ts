@@ -21,6 +21,7 @@ const printerConfig: PrinterConfig = {
   allowCancelPrint: true,
   enableEmergencyStop: true,
   filamentSwitchSensors: [],
+  contactSensors: [],
   maxChamberHeaterTemp: 100,
   autoDetectFeatures: true,
   preheatPresets: [],

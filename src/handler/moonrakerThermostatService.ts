@@ -12,6 +12,7 @@ interface ThermostatState {
 export enum ThermostatType {
     BedHeater,
     Extruder,
+    ChamberHeater,
 }
 
 export class MoonrakerThermostatService extends MoonrakerPluginService {
@@ -37,7 +38,9 @@ export class MoonrakerThermostatService extends MoonrakerPluginService {
     this.type = type;
     this.maxTemperature = type === ThermostatType.BedHeater
       ? context.config.maxBedHeaterTemp
-      : context.config.maxExtruderHeaterTemp;
+      : type === ThermostatType.Extruder
+        ? context.config.maxExtruderHeaterTemp
+        : context.config.maxChamberHeaterTemp;
 
     const stepSize: number = this.type === ThermostatType.BedHeater ? 5 : 10;
 
@@ -157,6 +160,10 @@ export class MoonrakerThermostatService extends MoonrakerPluginService {
   async handleCurrentTemperatureGet(): Promise<CharacteristicValue> {
     this.context.log.debug('Triggered GET CurrentTemperature');
 
+    if (this.type === ThermostatType.ChamberHeater) {
+      return this.context.printerState.snapshot.chamberHeater.currentTemperature;
+    }
+
     const data = await this.context.device.getOctoprintPrinterData()
       .catch(handleError(this.context.log, this.context.config.moonrakerUrl, undefined));
 
@@ -206,7 +213,9 @@ export class MoonrakerThermostatService extends MoonrakerPluginService {
 
     const heater = this.type === ThermostatType.BedHeater
       ? state.bedHeater
-      : state.extruder;
+      : this.type === ThermostatType.Extruder
+        ? state.extruder
+        : state.chamberHeater;
 
     if (Number.isFinite(heater.targetTemperature)) {
       this.state.targetTemperature = heater.targetTemperature;
@@ -230,6 +239,10 @@ export class MoonrakerThermostatService extends MoonrakerPluginService {
   }
 
   private async getTargetTemperatureCelsius(): Promise<number> {
+    if (this.type === ThermostatType.ChamberHeater) {
+      return this.context.printerState.snapshot.chamberHeater.targetTemperature;
+    }
+
     const data = await this.context.device.getOctoprintPrinterData()
       .catch(handleError(this.context.log, this.context.config.moonrakerUrl, undefined));
 
@@ -250,6 +263,18 @@ export class MoonrakerThermostatService extends MoonrakerPluginService {
   }
 
   private async applyHeaterTarget(celsius: number): Promise<void> {
+    if (this.type === ThermostatType.ChamberHeater) {
+      const chamberHeater = this.context.config.chamberHeaterName;
+      if (!chamberHeater) {
+        this.context.log.warn('Unable to set chamber heater temperature: chamberHeaterName is not configured');
+        return;
+      }
+      await this.context.device.sendGcode(
+        `SET_HEATER_TEMPERATURE HEATER=${chamberHeater} TARGET=${celsius}`,
+      ).catch(handleError(this.context.log, this.context.config.moonrakerUrl, false));
+      return;
+    }
+
     const request = this.type === ThermostatType.BedHeater
       ? this.context.device.setBedTemperature(celsius)
       : this.context.device.setExtruderTemperature(celsius);

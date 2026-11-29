@@ -24,6 +24,7 @@ const printerConfig: PrinterConfig = {
   allowCancelPrint: true,
   enableEmergencyStop: false,
   filamentSwitchSensors: ['filament_sensor'],
+  contactSensors: [],
   preheatPresets: [],
   printJobs: [],
   maxChamberHeaterTemp: 100,
@@ -205,10 +206,36 @@ describe('MoonrakerNotificationService', () => {
       .toBe(Characteristic.ContactSensorState.CONTACT_NOT_DETECTED);
   });
 
+  it('creates and updates custom contact sensors', () => {
+    const { context, printerState, services } = createTestContext({
+      ...printerConfig,
+      contactSensors: [{
+        name: 'Enclosure Door',
+        moonrakerObject: 'filament_switch_sensor door',
+        field: 'filament_detected',
+        activeWhenTrue: false,
+      }],
+    });
+    new MoonrakerNotificationService('Notifications', context);
+
+    expect(services.map(service => service.name)).toContain('Enclosure Door');
+
+    printerState.update({ contactSensors: { 'Enclosure Door': true } });
+
+    const doorService = services.find(service => service.name === 'Enclosure Door');
+    expect(characteristicValue(doorService!, Characteristic.ContactSensorState))
+      .toBe(Characteristic.ContactSensorState.CONTACT_DETECTED);
+
+    printerState.update({ contactSensors: { 'Enclosure Door': false } });
+    expect(characteristicValue(doorService!, Characteristic.ContactSensorState))
+      .toBe(Characteristic.ContactSensorState.CONTACT_NOT_DETECTED);
+  });
+
   it('does not create a filament sensor when none are configured', () => {
     const { context, services } = createTestContext({
       ...printerConfig,
       filamentSwitchSensors: [],
+      contactSensors: [],
     });
     new MoonrakerNotificationService('Notifications', context);
 

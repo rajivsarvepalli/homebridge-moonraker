@@ -32,8 +32,10 @@ export interface PrinterStateSnapshot {
   filamentUsed?: number;
   bedHeater: HeaterState;
   extruder: HeaterState;
+  chamberHeater: HeaterState;
   temperatureSensors: Record<string, number>;
   filamentSwitchSensors: Record<string, boolean>;
+  contactSensors: Record<string, boolean>;
   filamentOut: boolean;
   online: boolean;
 }
@@ -50,8 +52,13 @@ export function initialPrinterState(): PrinterStateSnapshot {
       currentTemperature: 0,
       targetTemperature: 0,
     },
+    chamberHeater: {
+      currentTemperature: 0,
+      targetTemperature: 0,
+    },
     temperatureSensors: {},
     filamentSwitchSensors: {},
+    contactSensors: {},
     filamentOut: false,
     online: false,
   };

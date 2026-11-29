@@ -11,6 +11,7 @@ export enum Feature {
   PrintingControls = 'Print Controls',
   PreheatPresets = 'Preheat Presets',
   PrintJobs = 'Print Jobs',
+  ChamberThermostat = 'Chamber Thermostat',
   Notifications = 'Notifications',
   TemperatureSensors = 'Temperature Sensor(s)',
 }
