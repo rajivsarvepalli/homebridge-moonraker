@@ -16,6 +16,7 @@ import { MoonrakerPrintJobService } from '../handler/moonrakerPrintJobService';
 import { MoonrakerEmergencyStopService } from '../handler/moonrakerEmergencyStopService';
 import { MoonrakerMaintenanceService } from '../handler/moonrakerMaintenanceService';
 import { MoonrakerHumidityService } from '../handler/moonrakerHumidityService';
+import { MoonrakerFilamentService } from '../handler/moonrakerFilamentService';
 
 export class MoonrakerPrinterAccessory {
   services: MoonrakerPluginService[] = [];
@@ -92,6 +93,10 @@ export class MoonrakerPrinterAccessory {
 
     if (this.config.nozzleLifetimeHours) {
       this.services.push(new MoonrakerMaintenanceService(context));
+    }
+
+    if (this.config.filamentSpoolLengthMm) {
+      this.services.push(new MoonrakerFilamentService(context));
     }
 
     if (this.hasFeature(Feature.Notifications)) {

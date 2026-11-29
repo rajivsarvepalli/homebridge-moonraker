@@ -74,6 +74,7 @@ export const PrinterObjectSchema = z.object({
   chamberHeaterName: z.string().min(1).max(255).optional(),
   maxChamberHeaterTemp: z.number().gt(1).lt(1000).int().default(100),
   nozzleLifetimeHours: z.number().gt(0).max(100000).optional(),
+  filamentSpoolLengthMm: z.number().gt(0).max(1000000).optional(),
 });
 
 export type PrinterConfig = z.infer<typeof PrinterObjectSchema>;

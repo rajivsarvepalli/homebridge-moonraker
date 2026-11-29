@@ -404,6 +404,13 @@
                 ]
               },
               "description": "Optional humidity sensors exposed to HomeKit."
+            },
+            "filamentSpoolLengthMm": {
+              "title": "Filament Spool Length (mm)",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000000,
+              "description": "Optional filament spool length in millimeters. When set, completed job filament usage is accumulated and a Filament Remaining battery accessory is created."
             }
           }
         }
