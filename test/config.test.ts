@@ -20,6 +20,7 @@ describe('PrinterObjectSchema', () => {
     expect(printer.printJobs).toEqual([]);
     expect(printer.enableEmergencyStop).toBe(false);
     expect(printer.maxChamberHeaterTemp).toBe(100);
+    expect(printer.filamentSpoolLengthMm).toBeUndefined();
     expect(printer.contactSensors).toEqual([]);
     expect(printer.humiditySensors).toEqual([]);
   });

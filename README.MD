@@ -35,6 +35,7 @@ Below is a summary of the accessories/features that homebridge-moonraker provide
 * Contact sensors for print complete, print paused, print cancelled, print error, printer offline, and filament out events.
 * Custom contact sensors for additional Klipper binary objects, such as an enclosure door.
 * An optional Nozzle Maintenance accessory when `nozzleLifetimeHours` is configured.
+* An optional Filament Remaining accessory when `filamentSpoolLengthMm` is configured.
 * A temperature sensor for the chamber.
 * Optional humidity sensors when `humiditySensors` is configured.
 
@@ -97,6 +98,7 @@ target the old lightbulb should be updated to use the new switches.
 * `contactSensors` supports additional binary Klipper objects as HomeKit contact sensors. For example, `{ "name": "Enclosure Door", "moonrakerObject": "filament_switch_sensor door", "field": "filament_detected", "activeWhenTrue": false }`.
 * `humiditySensors` exposes Klipper humidity objects as HomeKit HumiditySensors, for example `{ "name": "Chamber Humidity", "moonrakerName": "bme280 chamber" }`.
 * `nozzleLifetimeHours` enables a Nozzle Maintenance FilterMaintenance accessory. Completed print time is accumulated and persisted in Homebridge storage; use the HomeKit reset action to start a fresh interval.
+* `filamentSpoolLengthMm` enables a Filament Remaining battery accessory. The current job's `filament_used` is accumulated on completion and persisted; use the Reset Filament Remaining switch when replacing a spool.
 
 ### :link: Shortcuts webhook
 
