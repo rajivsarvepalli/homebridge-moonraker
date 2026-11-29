@@ -56,6 +56,8 @@ If you are new to Homebridge, please first read the [Homebridge](https://homebri
 
 If you have installed the [Homebridge Config UI](https://github.com/homebridge/homebridge-config-ui-x), you can install this plugin by going to the `Plugins` tab and searching for `homebridge-moonraker` and installing it. Configuration is available via that same UI post-installation.
 
+This plugin supports Node.js 18.17+ and 20.9+, as well as Node.js 22 or newer. Node.js 22+ is recommended.
+
 ### :construction_worker: Contributing
 
 Contributions are welcome.
